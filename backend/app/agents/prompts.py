@@ -33,6 +33,11 @@ SQL rules:
 - Read the tables the question is about: a question about artists must use the artist data, one about customers the customer data.
 - "Bought / purchased / sold / ordered the most", "most popular": count the purchases (number of sale lines, or SUM of the
   quantity), not money, unless the question says revenue, amount, spent or sales value.
+- "Famous", "popular", "best", "hit", "most played / listened": there are no such columns. Use the purchase count and say so
+  in assumptions; never invent columns like popularity or play_count.
+- When the question names specific values (e.g. "(“them” = Iron Maiden: ...)"), filter on them directly
+  (WHERE name = 'Iron Maiden') instead of recomputing which ones they were.
+- A WITH query only has the columns its SELECT lists: to join or filter on a column later, select it there too.
 
 Notes for this dataset:
 {{notes}}
@@ -49,6 +54,11 @@ more about something an earlier answer named. A complete question about a differ
 For a follow-up, rewrite it as ONE complete question that makes sense without the chat:
 - Replace every reference with the actual values from the earlier answer (names, titles, ids). Example: after "The Trooper
   was purchased the most", "by whom?" becomes "Which customers purchased the track 'The Trooper'?".
+- "them" / "those" usually means the things INSIDE the earlier answer. After "Which category has the most products?" answered
+  Confections, "list them" becomes "List the products in the Confections category." After "Iron Maiden has the most albums",
+  "top 5 songs from them" becomes "What are the top 5 songs by Iron Maiden?". Don't repeat the earlier question.
+- But "top 5 of them" / "the others" / "list more" after a ranking asks for MORE of that same ranking: after "Which artist
+  has the most albums?" answered Iron Maiden, "list out top 5 of them" becomes "Which 5 artists have the most albums?".
 - Keep the user's meaning: don't add filters, metrics or limits they didn't ask for.
 - Copy names exactly as they appear in the values, character for character (accents included).
 Return JSON: thought (one sentence), is_follow_up, refers_to_turn (the turn number it depends on, 0 if none),

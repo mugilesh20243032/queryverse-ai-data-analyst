@@ -241,7 +241,7 @@ curl -s -H "X-API-Key: dev-only-change-me" -H 'content-type: application/json' l
 ## Tests
 | Layer | Count | Command |
 |---|---|---|
-| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties), auth, charts, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints (real Postgres, scripted model) | 212 | `docker compose run --rm --no-deps analyst-api pytest -q` |
+| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties, CTE column hint, unresolved references, repeated rows, fallback summary, alias and name repair, refused early not-in-data), auth, charts, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints (real Postgres, scripted model) | 224 | `docker compose run --rm --no-deps analyst-api pytest -q` |
 | Frontend (Vitest + RTL): answer view, proven-absent card, chart switcher, live trace, event folding, pivot/histogram/CSV, login, pipeline-from-events, schema model and inferred relationships, data grid, command palette, follow-up note and not-in-data card | 27 | `cd frontend && npm test` |
 | End-to-end (Playwright, real stack + model): landing, login, overview + schema explorer, Query Studio, chat follow-up with memory, proven no-data, blocked request, history/monitor/analytics/databases/sign-out, data browser, Chinook workspace, CSV upload | 11 journeys | `docker compose --profile e2e run --rm e2e` |
 
@@ -311,21 +311,22 @@ Run: 2026-11-28 16:32 UTC · `ollama_chat/qwen2.5-coder:3b` · Windows host, Oll
 ### Chat memory (follow-ups)
 Run: 2026-12-08 · `ollama_chat/qwen2.5-coder:3b` · same hardware · `python evals/run_chat_eval.py --label <name>`.
 
-`evals/conversations.jsonl` holds 20 scripted chats (56 turns) on chinook, northwind and retail, modelled on a real chat that went wrong.
+`evals/conversations.jsonl` holds 22 scripted chats (60 turns) on chinook, northwind and retail, modelled on real chats that went wrong.
 - Every turn has a gold answer computed from the database, or the expectation "the data doesn't have this".
-- Most follow-up turns use references: "list out top 5 of them", "which country is she from?", "how much revenue did it make in total?", "which year were these artists founded?".
-- The same chats ran on the code before this work, after the memory change, and after a second round of fixes for what that run found. Results are in `evals/chat_results_before.md`, `chat_results_iter1.md` and `chat_results_after.md`.
+- Most follow-up turns use references: "list out top 5 of them", "which country is she from?", "how much revenue did it make in total?", "which year were these artists founded?", "list out the top 5 famous song from them", "list them".
+- Each column is a full run of the same chats on the code at that point. Results are in `evals/chat_results_before.md`, `chat_results_iter1.md`, `chat_results_after.md`, `chat_results_after2.md` and `chat_results_after3.md`.
+- The first three runs used the first 20 chats (56 turns). The last two add C12 (the "top 5 famous songs from them" chat that failed live) and N6 ("list them" after a category).
 
-| Metric | Before | Memory + follow-up rules | + concept, id and pronoun checks |
-|---|---|---|---|
-| Follow-up turns answered correctly (28) | 35.7% | 78.6% | **85.7%** |
-| Standalone turns answered correctly (24) | 75.0% | 91.7% | **100%** |
-| "Not in the data" answered honestly (4) | 25.0% | 50.0% | **100%** |
-| All turns | 51.8% | 82.1% | **92.9%** |
-| Conversations with every turn right | 20% | 60% | **80%** |
-| Follow-ups recognised as follow-ups | 76.7% | 96.7% | **100%** |
-| Standalone questions kept standalone (6) | 66.7% | 83.3% | 66.7% |
-| Median latency per turn | 5.7 s | 6.2 s | 5.7 s |
+| Metric | Before | Memory + follow-up rules | + concept, id and pronoun checks | + value naming, CTE hint (60 turns) | + alias repair, name repair (60 turns) |
+|---|---|---|---|---|---|
+| Follow-up turns answered correctly (28 → 30) | 35.7% | 78.6% | 85.7% | 66.7% | **86.7%** |
+| Standalone turns answered correctly (24 → 26) | 75.0% | 91.7% | 100% | 100% | **100%** |
+| "Not in the data" answered honestly (4) | 25.0% | 50.0% | 100% | 100% | **100%** |
+| All turns | 51.8% | 82.1% | 92.9% | 83.3% | **93.3%** |
+| Conversations with every turn right | 20% | 60% | 80% | 68.2% | **86.4%** |
+| Follow-ups recognised as follow-ups | 76.7% | 96.7% | 100% | 100% | **100%** |
+| Standalone questions kept standalone (6) | 66.7% | 83.3% | 66.7% | 100% | **100%** |
+| Median latency per turn | 5.7 s | 6.2 s | 5.7 s | 5.7 s | 5.7 s |
 
 What changed between the columns:
 - **Before:**
@@ -337,21 +338,32 @@ What changed between the columns:
   - Code catches references the model missed.
   - A query that ignores the table the question is about, or a hidden tie, gets one chance to be fixed.
   - "Which X" must return a name.
-- **Second round:**
+- **Concept, id and pronoun checks:**
   - The run showed "did it" and "her" slipping past the rules.
   - "Which song do most people like?" and "best customer reviews" were answered with purchase counts and discounts.
   - Ids still came back for products.
-  - Added: pronoun rules, a concept check against the schema (likes, ratings, reviews and founding dates are reported as not recorded, with the closest measure), an id-only result warning, and "copy names exactly" (the model had turned "Holý" into "Holod").
+  - Added: pronoun rules, a concept check against the schema (likes, ratings, reviews and founding dates are reported as not recorded, with the closest measure), an id-only result warning, and "copy names exactly".
+- **Value naming and CTE hint** (prompted by a live failure: "list out the top 5 famous song from them" after "which artist have more albums?"):
+  - If the rewrite still says "them" or "those", code appends the earlier answer's values ("“them” = Iron Maiden").
+  - "Famous", "popular" and "best" are counted as purchases, with no invented `popularity` or `play_count` columns.
+  - A column read from a WITH query that doesn't output it gets a hint naming that query.
+  - Repeated rows get a warning, and a short answer's fallback summary states the value ("Iron Maiden.").
+  - **This run was worse on follow-ups (66.7%).** A new prompt example made "top 5 of them" mean albums by Iron Maiden instead of the top 5 artists. The run also showed three mechanical faults that were already there.
+- **Alias and name repair**, fixing what that run showed:
+  - The model resent `SELECT a.name FROM album a JOIN artist ar` up to 12 times. Code now moves a column to the one other table in the query that has it, and says so. It never touches join conditions: there, the same change would join every row to every row.
+  - "Jane Peacock" was searched in `customer` and called "proven absent" because the name exists in `employee`. That verdict is now only given for views (which filter rows by design); otherwise the agent is told where the value is.
+  - "Not in the data" is refused once if no query has run successfully yet. Before, rejected SQL led to "customer 14646 does not exist".
+  - Names the rewrite garbled are restored from the earlier answer: "Helena Holod" becomes "Helena Holý", and 'Lost' becomes 'Lost, Season 3'.
+  - "Top 5 of them" is read as more of the same ranking.
 
 **Still wrong in the final run:**
-- **C3.2 and R4.2:** the right country, repeated once per invoice row (7 and 500 rows). The score requires a direct answer.
-- **N5.2:** "list them" after "which category has the most products" was rewritten as the category ranking again, not that category's products.
-- **C7.3:** ran out of query budget counting customers of the album.
-- **C10.3 and N4.3:** two complete questions were treated as follow-ups. Both were still answered correctly.
+- **C2.2:** "and the second most?" was rewritten correctly, but the query used `LIMIT 1` without `OFFSET`, so it returned Rock again. C2.3 then used Rock.
+- **C7.3:** ran out of query budget counting customers of "Greatest Hits".
+- **N3.3:** "the most expensive product they ever ordered" was answered with the wrong product (the SQL ranked a different price measure).
 
 ![A follow-up read against the earlier answer](docs/screenshots/chat-follow-up.png)
 
-The set is small (56 turns), so one turn is about 2–4 points. The point is the direction and the kinds of errors left, not a precise rate.
+The set is small (60 turns), so one turn is about 2–3 points, and runs of the same code vary by a few turns. The point is the direction and the kinds of errors left, not a precise rate.
 
 ## Limitations
 - `qwen2.5-coder:3b` is small.

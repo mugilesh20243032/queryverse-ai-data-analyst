@@ -74,6 +74,19 @@ _SELF_CONTAINED = re.compile(r"\b(most|least|top|bottom|highest|lowest|largest|s
                              r"number of|every|each|all|per)\b|\w+est\b", re.I)
 
 
+_LEFTOVER = re.compile(r"\b(them|these|those|they|their|it|its|she|he|her|him|his)\b", re.I)
+
+
+def unresolved_reference(text: str) -> str | None:
+    """A reference a rewritten question still contains ("... the top 5 songs from them?"): the rewrite didn't name the
+    earlier answer's values, so code has to."""
+    low = " ".join(text.lower().split())
+    # "top 5 of them" asks for more of the same ranking, not for things inside the earlier answer
+    low = re.sub(r"\b(top|bottom|first|last)\s+\d+\s+of\s+(them|these|those)\b", " ", low)
+    hit = _LEFTOVER.search(low) or _DEMONSTRATIVE.search(low)
+    return hit.group(0) if hit else None
+
+
 def follow_up_signal(message: str) -> str | None:
     """Why the message must depend on the chat, or None when it might stand on its own (the model then decides)."""
     low = " ".join(message.strip().lower().split())

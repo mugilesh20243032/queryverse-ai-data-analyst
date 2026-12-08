@@ -105,5 +105,17 @@ def summary_is_grounded(summary: str, rows: list[list[Any]], facts: dict[str, An
     return True
 
 
-def fallback_summary(question: str, facts: dict[str, Any]) -> str:
-    return f"Result for: {question.rstrip('?')}. {facts_text(facts)}"
+def fallback_summary(question: str, facts: dict[str, Any], columns: list[str] | None = None, types: list[str] | None = None,
+                     rows: list[list[Any]] | None = None) -> str:
+    """A plain sentence built only from the result: the values themselves for a short answer, otherwise the computed facts."""
+    if not rows or not columns:
+        return f"Result for: {question.rstrip('?')}. {facts_text(facts)}"
+    types = types or [""] * len(columns)
+    if len(rows) == 1:
+        if len(columns) == 1:
+            return f"{_fmt(rows[0][0])}."
+        return "; ".join(f"{c.replace('_', ' ')}: {_fmt(v)}" for c, v in zip(columns, rows[0], strict=False)) + "."
+    label = next((i for i, (c, t) in enumerate(zip(columns, types, strict=False)) if t not in NUMERIC and not is_identifier(c)), 0)
+    shown = [_fmt(r[label]) for r in rows[:8]]
+    head = f"{', '.join(shown)}{' …' if len(rows) > 8 else ''} ({len(rows)} rows)."
+    return f"{head} {facts_text(facts)}" if "measure" in facts else head

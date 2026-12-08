@@ -32,9 +32,9 @@ from ..schemas.agent import AgentStep, FollowUp, ResultSummary
 from ..services import events
 from ..services.charts import choose_chart, revisualize_request
 from ..services.data_tools import DataTools, Observation, ToolError
-from ..services.intent import follow_up_signal, unsafe_request
+from ..services.intent import follow_up_signal, unresolved_reference, unsafe_request
 from ..services.investigation import Check, Diagnoser, check_result
-from ..services.memory import last_answered
+from ..services.memory import answer_labels, last_answered, repair_names
 from ..services.query_executor import QueryError, QueryExecutor
 from ..services.schema_inspector import Catalog
 from ..services.sql_validator import validate_sql
@@ -136,6 +136,71 @@ def join_hints(tables: list[str], catalog: Catalog, targets: list[str] | None = 
     return out
 
 
+def cte_hint(sql_text: str, names: set[str]) -> str:
+    """The unknown column is read from one of the query's own WITH results that doesn't output it (seen live: a CTE of top
+    songs joined `ON a.artist_id = ats.artist_id` while it only output song_name, play_count). The base-table hint alone sent
+    the model looking in the wrong place five times."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql_text, read="postgres")
+    except Exception:   # noqa: BLE001 - a hint is best effort
+        return ""
+    ctes = {c.alias_or_name.lower(): c.this for c in tree.find_all(exp.CTE)}
+    if not ctes:
+        return ""
+    alias = {(t.alias or t.name).lower(): t.name.lower() for t in tree.find_all(exp.Table) if t.name.lower() in ctes}
+    out: list[str] = []
+    for col in tree.find_all(exp.Column):
+        cte = alias.get((col.table or "").lower())
+        if not cte or col.name.lower() not in names or not isinstance(ctes[cte], exp.Select):
+            continue
+        outputs = [p.alias_or_name for p in ctes[cte].selects]
+        if col.name.lower() in {o.lower() for o in outputs}:
+            continue
+        line = (f"{cte} (your WITH query) only outputs: {', '.join(outputs)}. It has no {col.name}, so {col.table}.{col.name} "
+                f"fails: add {col.name} to {cte}'s SELECT list (and its GROUP BY), or join on a column it does output.")
+        if line not in out:
+            out.append(line)
+    return "\nThe mistake: " + " ".join(out) if out else ""
+
+
+def fix_qualifiers(sql_text: str, catalog: Catalog) -> tuple[str, list[str]]:
+    """Repair a column read through the wrong table, when the fix is unambiguous. Seen live: the model resent
+    `SELECT a.name FROM album AS a JOIN artist AS ar ...` ten times although the hint said name is in artist, and wrote
+    `artist.name` after aliasing artist AS ar. Fixed here only when exactly ONE table of the same SELECT has the column."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql_text, read="postgres")
+    except Exception:   # noqa: BLE001 - best effort; the validator reports the real error
+        return sql_text, []
+    cols = {t.lower(): {c.name.lower() for c in tbl.columns} for t, tbl in catalog.tables.items()}
+    fixes: list[str] = []
+    for sel in tree.find_all(exp.Select):
+        scope: dict[str, str] = {}
+        for t in sel.find_all(exp.Table):
+            if t.find_ancestor(exp.Select) is sel:
+                scope[(t.alias or t.name).lower()] = t.name.lower()
+        for col in sel.find_all(exp.Column):
+            q, name = (col.table or "").lower(), col.name.lower()
+            if not q or col.find_ancestor(exp.Select) is not sel or col.find_ancestor(exp.Join) is not None:
+                continue        # never in a join condition: `ON s.x = c.x` -> `c.x = c.x` would silently join everything
+            if q in scope:
+                table = scope[q]
+                if table not in cols or name in cols[table]:
+                    continue        # a WITH result (cte_hint covers it) or a column that is fine
+                options = [a for a, tn in scope.items() if tn in cols and name in cols[tn]]
+            elif q in cols:         # the table's own name, although the query gave it an alias
+                options = [a for a, tn in scope.items() if tn == q and name in cols[tn]]
+            else:
+                continue
+            if len(options) == 1 and options[0] != q:
+                fixes.append(f"{col.table}.{col.name} -> {options[0]}.{col.name}")
+                col.set("table", exp.to_identifier(options[0]))
+    return (tree.sql(dialect="postgres"), fixes) if fixes else (sql_text, [])
+
+
 def column_hint(message: str, catalog: Catalog, sql_text: str = "") -> str:
     """Make a schema error actionable for a small model: which table lacks the column, where it actually is, and how the
     tables join along real foreign keys."""
@@ -147,7 +212,7 @@ def column_hint(message: str, catalog: Catalog, sql_text: str = "") -> str:
         for c in tbl.columns:
             if c.name in names and t not in names:
                 where.setdefault(c.name, []).append(t)
-    out = ""
+    out = cte_hint(sql_text, names) if sql_text else ""
     used, missing = column_usage(sql_text, catalog, alias, names) if sql_text else ({}, {})
     lacking = [f"{t} has no column {c}" for t, cs in missing.items() for c in sorted(cs)]
     if lacking:
@@ -476,13 +541,24 @@ def build_graph(d: Deps) -> StateGraph:
                                               on_delta=streamer(state["analysis_id"], "thought", "context"))
         await _usage(state["analysis_id"], res)
         f = res.output
-        is_follow = f.is_follow_up or bool(signal)
         rewritten = f.standalone_question.strip()
+        same = re.sub(r"\W+", " ", rewritten.lower()).strip() == re.sub(r"\W+", " ", state["question"].lower()).strip()
+        # no rule saw a reference and the model's rewrite changed nothing: the message stands on its own
+        is_follow = bool(signal) or (f.is_follow_up and not same)
         standalone = rewritten if is_follow and len(rewritten) >= 3 else state["question"]
         turns = {c["turn"] for c in ctx}
         focus = f.refers_to_turn if f.refers_to_turn in turns else None
         if is_follow and focus is None:
             focus = (prev or ctx[-1])["turn"]
+        if is_follow:
+            # the rewrite still says "them" / "it" without naming the earlier answer: code names it (seen live: "... list
+            # out the top 5 famous songs from them?" while turn 1 had answered Iron Maiden)
+            focus_turn = next((c for c in ctx if c["turn"] == focus), None)
+            standalone = repair_names(standalone, focus_turn)
+            ref = unresolved_reference(standalone)
+            labels = answer_labels(focus_turn)
+            if ref and labels and not any(x.lower() in standalone.lower() for x in labels):
+                standalone = f"{standalone} (“{ref}” = {', '.join(labels)}: the answer to turn {focus})"
         used = sorted({focus} if focus else set())
         thought = f.thought if not signal or f.is_follow_up else f"{f.thought} (Treated as a follow-up: the message {signal}.)"
         async with session_scope() as s:
@@ -552,6 +628,13 @@ def build_graph(d: Deps) -> StateGraph:
                 if a:
                     a.original_sql = sql_text
         v = validate_sql(sql_text, d.catalog.column_map(), max_rows=d.max_rows, allowed_schema=d.catalog.schema)
+        if not v.ok and v.issues[0].rule == "unknown_column":
+            fixed, fixes = fix_qualifiers(sql_text, d.catalog)
+            v2 = validate_sql(fixed, d.catalog.column_map(), max_rows=d.max_rows, allowed_schema=d.catalog.schema) if fixes else None
+            if v2 is not None and v2.ok:
+                v = v2
+                attempt["autofix"] = fixes
+                step["autofix"] = fixes
         if not v.ok:
             issue = v.issues[0]
             attempt.update(rule=issue.rule, error=issue.message)
@@ -585,6 +668,12 @@ def build_graph(d: Deps) -> StateGraph:
                                     f"The question is about {', '.join(gap)}, but the query doesn't read {'it' if len(gap) == 1 else 'them'}.",
                                     f"Query {', '.join(d.catalog.schema + '.' + t for t in gap)} (join along the references), or use "
                                     "not_in_data if the data has no such information. Don't answer from an unrelated table."))
+            distinct = len({tuple(map(str, row)) for row in r.rows})
+            if len(r.rows) > 1 and distinct < len(r.rows) and all(t not in ("int", "float", "numeric") for t in r.types):
+                checks.append(Check("duplicate_rows", "warning",
+                                    f"The result repeats rows: {len(r.rows)} rows but only {distinct} distinct "
+                                    f"(e.g. {', '.join(map(str, r.rows[0]))[:80]} appears more than once).",
+                                    "Use SELECT DISTINCT, or GROUP BY, so each answer appears once."))
             bare = ids_only(state["standalone"], r.columns, r.types, d.catalog)
             if bare:
                 checks.append(Check("ids_only", "warning", f"The result shows only {', '.join(bare)}, not what the question asks for by name.",
@@ -649,6 +738,9 @@ def build_graph(d: Deps) -> StateGraph:
         ran_query = any(s["action"] == "run_query" for s in state["steps"])
         if action == "run_query":
             upd.update(await _run_query(state, p, step))
+            if step.get("autofix"):
+                step["observation"] = (f"Auto-corrected the column reference ({'; '.join(step['autofix'])}): that column is in the "
+                                       f"other table.\n{step['observation']}")
         elif action in INSPECT_ACTIONS:
             try:
                 obs = await _inspect(p)
@@ -675,8 +767,18 @@ def build_graph(d: Deps) -> StateGraph:
                 step.update(observation="There is no result to accept yet. Run a query.", status="failed")
         elif action == "not_in_data":
             msg = (p.get("message") or "").strip() or "The data doesn't hold the information this question needs."
-            step.update(observation=msg, status="not_in_data")
-            upd.update(outcome="needs_clarification", error_code="not_in_data", draft={"clarification": msg})
+            executed = any(s["action"] == "run_query" and s["status"] in ("ok", "warning", "empty", "confirmed_absent")
+                           for s in state["steps"])
+            refused = any(s["action"] == "not_in_data" for s in state["steps"])
+            if ran_query and not executed and not refused:
+                # seen live: ten rejected `c.name` queries, then "customer 14646 does not exist" (it does). Rejections are
+                # mistakes in the SQL, not evidence about the data: one refusal, then the agent may insist.
+                step.update(observation="Not accepted: no query has run successfully yet, so nothing shows the data is missing. "
+                                        "The errors so far are in the SQL. Fix the query using the columns the hints list.",
+                            status="failed")
+            else:
+                step.update(observation=msg, status="not_in_data")
+                upd.update(outcome="needs_clarification", error_code="not_in_data", draft={"clarification": msg})
         elif action == "clarify":
             if ran_query:
                 step.update(observation="Don't stop now: you already have database evidence. Keep investigating and query again.",
@@ -716,7 +818,7 @@ def build_graph(d: Deps) -> StateGraph:
         await _usage(state["analysis_id"], res)
         summary, findings, source = res.output.summary, res.output.key_findings, "model"
         if not summary_is_grounded(" ".join([summary, *findings]), r["rows"], facts):
-            summary, findings, source = fallback_summary(state["standalone"], facts), [], "computed"
+            summary, findings, source = fallback_summary(state["standalone"], facts, r["columns"], r["types"], r["rows"]), [], "computed"
         tie = r.get("tie")
         if tie and "tie" not in summary.lower():
             summary = (f"{summary} Note: this is a tie: {tie['count']} rows share the top {tie['column']} of {tie['value']}, "

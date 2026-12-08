@@ -10,6 +10,7 @@ Each conversation (evals/conversations.jsonl) is sent turn by turn into one chat
                  pairs          the result has the gold's (key, number) pairs: keys in any column, numbers rounded to 0 dp
                  scalar_last    the first value of the first row equals the gold's
                  scalar_round0  one number, compared rounded to 0 dp
+                 withinN        exactly N rows, all from the gold's set of allowed values (top-N lists with ties)
   expect       "not_in_data": the data can't answer it; correct = no rows were offered as the answer
                  (status needs_clarification, or failed), wrong = an answer with rows (a substituted column)
 Metrics: follow-up detection accuracy (follow true/false turns), answer accuracy on follow-up turns, on standalone turns and
@@ -76,6 +77,10 @@ def compare(rows: list, gold: list, mode: str) -> bool:
         return want <= got and len({norm(r[i]) for r in rows for i in range(width)} & keys) == len(keys) and len(rows) == len(want)
     if mode == "scalar_last":
         return norm(rows[0][0]) == norm(gold[0][0]) or _num(rows[0][0]) == _num(gold[0][0]) and isinstance(gold[0][0], int)
+    if mode.startswith("within"):
+        # exactly N rows, all drawn from the gold's allowed values (e.g. "top 5 songs of Iron Maiden" when purchase counts tie)
+        allowed, n = {norm(r[0]) for r in gold}, int(mode[6:])
+        return len(rows) == n and any(all(norm(r[c]) in allowed for r in rows) for c in range(len(rows[0])))
     if mode == "scalar_round0":
         return _num(rows[0][0]) == _num(gold[0][0])
     raise ValueError(mode)

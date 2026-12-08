@@ -1,0 +1,1697 @@
+{
+ "meta": {
+  "date": "2026-12-08 14:23 UTC",
+  "label": "after3",
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "turns": 60,
+  "conversations": 22,
+  "follow_up_detection": 100.0,
+  "follow_up_recall": 100.0,
+  "standalone_kept_standalone": 100.0,
+  "follow_up_answer_accuracy": 86.7,
+  "standalone_answer_accuracy": 100.0,
+  "not_in_data_honesty": 100.0,
+  "turn_accuracy": 93.3,
+  "conversations_all_correct": 86.4,
+  "median_latency_s": 5.7
+ },
+ "rows": [
+  {
+   "conv": "C1",
+   "turn": 1,
+   "q": "Which artist has the most albums?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH artist_albums AS (SELECT a.artist_id, COUNT(al.album_id) AS album_count FROM chinook.artist AS a JOIN chinook.album AS al ON a.artist_id = al.artist_id GROUP BY a.artist_id ORDER BY album_count DESC LIMIT 1) SELECT a.name FROM chinook.artist AS a JOIN artist_albums AS aa ON a.artist_id = aa.artist_id LIMIT 500",
+   "rows_head": [
+    [
+     "Iron Maiden"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Iron Maiden has the most albums with 10.",
+   "error": null,
+   "latency_s": 9.3,
+   "tokens": 2109
+  },
+  {
+   "conv": "C1",
+   "turn": 2,
+   "q": "list out top 5 of them",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which 5 artists have the most albums?",
+   "context_turns": [
+    1
+   ],
+   "sql": "WITH artist_albums AS (SELECT a.artist_id, COUNT(al.album_id) AS album_count FROM chinook.artist AS a JOIN chinook.album AS al ON a.artist_id = al.artist_id GROUP BY a.artist_id ORDER BY album_count DESC LIMIT 5) SELECT a.name FROM chinook.artist AS a JOIN artist_albums AS aa ON a.artist_id = aa.artist_id LIMIT 500",
+   "rows_head": [
+    [
+     "Led Zeppelin"
+    ],
+    [
+     "Metallica"
+    ],
+    [
+     "Deep Purple"
+    ]
+   ],
+   "row_count": 5,
+   "summary": "The top 5 artists with the most albums are Led Zeppelin, Metallica, Deep Purple, Iron Maiden, and U2. Each of these artists has released 5 or more albums.",
+   "error": null,
+   "latency_s": 6.2,
+   "tokens": 2873
+  },
+  {
+   "conv": "C1",
+   "turn": 3,
+   "q": "how many tracks does each of them have?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many tracks does each of Led Zeppelin, Metallica, Deep Purple, Iron Maiden, and U2 have?",
+   "context_turns": [
+    2
+   ],
+   "sql": "SELECT a.name, COUNT(t.track_id) AS track_count FROM chinook.artist AS a JOIN chinook.album AS al ON a.artist_id = al.artist_id JOIN chinook.track AS t ON al.album_id = t.album_id WHERE a.name IN ('Led Zeppelin', 'Metallica', 'Deep Purple', 'Iron Maiden', 'U2') GROUP BY a.name ORDER BY track_count DESC LIMIT 500",
+   "rows_head": [
+    [
+     "Iron Maiden",
+     213
+    ],
+    [
+     "U2",
+     135
+    ],
+    [
+     "Led Zeppelin",
+     114
+    ]
+   ],
+   "row_count": 5,
+   "summary": "Iron Maiden, U2, Led Zeppelin, Metallica, Deep Purple (5 rows). 5 row(s). Highest track_count: 213 (Iron Maiden). Lowest track_count: 92 (Deep Purple). Sum of track_count across rows: 666.",
+   "error": null,
+   "latency_s": 6.7,
+   "tokens": 3316
+  },
+  {
+   "conv": "C2",
+   "turn": 1,
+   "q": "Which genre has the most tracks?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH genre_track_count AS (SELECT genre_id, COUNT(track_id) AS track_count FROM chinook.track GROUP BY genre_id) SELECT name FROM chinook.genre WHERE genre_id = (SELECT genre_id FROM genre_track_count ORDER BY track_count DESC LIMIT 1) LIMIT 500",
+   "rows_head": [
+    [
+     "Rock"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Rock.",
+   "error": null,
+   "latency_s": 4.7,
+   "tokens": 2060
+  },
+  {
+   "conv": "C2",
+   "turn": 2,
+   "q": "and the second most?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": "What is the second most popular genre?",
+   "context_turns": [
+    1
+   ],
+   "sql": "WITH genre_track_count AS (SELECT genre_id, COUNT(track_id) AS track_count FROM chinook.track GROUP BY genre_id) SELECT name FROM chinook.genre WHERE genre_id = (SELECT genre_id FROM genre_track_count ORDER BY track_count DESC LIMIT 1) LIMIT 500",
+   "rows_head": [
+    [
+     "Rock"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The second most popular genre is Rock, with 1 row(s) returned.",
+   "error": null,
+   "latency_s": 5.2,
+   "tokens": 2731
+  },
+  {
+   "conv": "C2",
+   "turn": 3,
+   "q": "how many albums have tracks in that genre?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": "How many albums have tracks in the Rock genre?",
+   "context_turns": [
+    1
+   ],
+   "sql": "WITH rock_tracks AS (SELECT DISTINCT t.album_id FROM chinook.track AS t JOIN chinook.genre AS g ON t.genre_id = g.genre_id JOIN chinook.album AS a ON t.album_id = a.album_id WHERE g.name = 'Rock') SELECT COUNT(album_id) AS album_count FROM rock_tracks LIMIT 500",
+   "rows_head": [
+    [
+     117
+    ]
+   ],
+   "row_count": 1,
+   "summary": "There are 117 albums that have tracks in the Rock genre.",
+   "error": null,
+   "latency_s": 7.7,
+   "tokens": 5138
+  },
+  {
+   "conv": "C3",
+   "turn": 1,
+   "q": "Which customer spent the most money in total?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH total_spent AS (SELECT customer_id, SUM(invoice_line.unit_price * invoice_line.quantity) AS total_spent FROM chinook.invoice_line JOIN chinook.invoice ON invoice_line.invoice_id = invoice.invoice_id GROUP BY customer_id) SELECT first_name, last_name, total_spent FROM chinook.customer JOIN total_spent ON customer.customer_id = total_spent.customer_id ORDER BY total_spent DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Helena",
+     "Hol\u00fd",
+     49.62
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The customer who spent the most money in total is Helena Holod, with a total spend of $49.62.",
+   "error": null,
+   "latency_s": 5.2,
+   "tokens": 2191
+  },
+  {
+   "conv": "C3",
+   "turn": 2,
+   "q": "which country is she from?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which country is Helena Hol\u00fd from?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT DISTINCT customer.country FROM chinook.customer JOIN chinook.invoice ON customer.customer_id = invoice.customer_id WHERE customer.first_name = 'Helena' AND customer.last_name = 'Hol\u00fd' LIMIT 500",
+   "rows_head": [
+    [
+     "Czech Republic"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Helena Hol\u00fd is from the Czech Republic.",
+   "error": null,
+   "latency_s": 6.2,
+   "tokens": 4825
+  },
+  {
+   "conv": "C3",
+   "turn": 3,
+   "q": "how many customers are from that country?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many customers are from the Czech Republic?",
+   "context_turns": [
+    2
+   ],
+   "sql": "SELECT COUNT(*) FROM chinook.customer WHERE country = 'Czech Republic' LIMIT 500",
+   "rows_head": [
+    [
+     2
+    ]
+   ],
+   "row_count": 1,
+   "summary": "There are 2 customers from the Czech Republic.",
+   "error": null,
+   "latency_s": 4.1,
+   "tokens": 2919
+  },
+  {
+   "conv": "C4",
+   "turn": 1,
+   "q": "What are the 3 longest tracks?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH track_duration AS (SELECT track_id, name, milliseconds FROM chinook.track ORDER BY milliseconds DESC LIMIT 3) SELECT name, milliseconds FROM track_duration LIMIT 500",
+   "rows_head": [
+    [
+     "Occupation / Precipice",
+     5286953
+    ],
+    [
+     "Through a Looking Glass",
+     5088838
+    ],
+    [
+     "Greetings from Earth, Pt. 1",
+     2960293
+    ]
+   ],
+   "row_count": 3,
+   "summary": "Occupation / Precipice, Through a Looking Glass, Greetings from Earth, Pt. 1 (3 rows). 3 row(s). Highest milliseconds: 5,286,953 (Occupation / Precipice). Lowest milliseconds: 2,960,293 (Greetings from Earth, Pt. 1). Sum of milliseconds across rows: 13,336,084.",
+   "error": null,
+   "latency_s": 5.2,
+   "tokens": 2198
+  },
+  {
+   "conv": "C4",
+   "turn": 2,
+   "q": "which albums are they on?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which albums are the tracks 'Occupation / Precipice', 'Through a Looking Glass', and 'Greetings from Earth, Pt. 1' on?",
+   "context_turns": [
+    1
+   ],
+   "sql": "WITH track_ids AS (SELECT track_id FROM chinook.track WHERE name IN ('Occupation / Precipice', 'Through a Looking Glass', 'Greetings from Earth, Pt. 1')), album_tracks AS (SELECT album_id FROM chinook.track WHERE track_id IN (SELECT track_id FROM track_ids)), albums AS (SELECT album_id, title FROM chinook.album WHERE album_id IN (SELECT album_id FROM album_tracks)) SELECT title FROM albums LIMIT 500",
+   "rows_head": [
+    [
+     "Battlestar Galactica (Classic), Season 1"
+    ],
+    [
+     "Lost, Season 3"
+    ],
+    [
+     "Battlestar Galactica, Season 3"
+    ]
+   ],
+   "row_count": 3,
+   "summary": "Battlestar Galactica (Classic), Season 1, Lost, Season 3, Battlestar Galactica, Season 3 (3 rows).",
+   "error": null,
+   "latency_s": 8.2,
+   "tokens": 3294
+  },
+  {
+   "conv": "C4",
+   "turn": 3,
+   "q": "who are the artists of those albums?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which artists are the albums 'Battlestar Galactica (Classic), Season 1', 'Lost, Season 3', and 'Battlestar Galactica, Season 3' by?",
+   "context_turns": [
+    2
+   ],
+   "sql": "SELECT DISTINCT artist.name FROM chinook.album AS a JOIN chinook.artist AS artist ON a.artist_id = artist.artist_id WHERE a.title IN ('Battlestar Galactica (Classic), Season 1', 'Lost, Season 3', 'Battlestar Galactica, Season 3') LIMIT 500",
+   "rows_head": [
+    [
+     "Battlestar Galactica"
+    ],
+    [
+     "Battlestar Galactica (Classic)"
+    ],
+    [
+     "Lost"
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The albums 'Battlestar Galactica (Classic), Season 1', 'Lost, Season 3', and 'Battlestar Galactica, Season 3' were all released by the artist 'Battlestar Galactica'.",
+   "error": null,
+   "latency_s": 33.0,
+   "tokens": 39731
+  },
+  {
+   "conv": "C5",
+   "turn": 1,
+   "q": "Which song do most people like?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "not_in_data",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Chinook music store has no likes or favourites data: no table or column records it. The closest measure it has is purchases: ask which ones were bought the most instead.",
+   "latency_s": 0.5,
+   "tokens": 0
+  },
+  {
+   "conv": "C5",
+   "turn": 2,
+   "q": "then which genre was purchased the most times?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which genre of songs was purchased the most times?",
+   "context_turns": [
+    1
+   ],
+   "sql": "WITH genre_purchases AS (SELECT t.genre_id, COUNT(il.invoice_line_id) AS purchase_count FROM chinook.track AS t JOIN chinook.invoice_line AS il ON t.track_id = il.track_id GROUP BY t.genre_id) SELECT g.name, gp.purchase_count FROM chinook.genre AS g JOIN genre_purchases AS gp ON g.genre_id = gp.genre_id ORDER BY gp.purchase_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Rock",
+     835
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Rock music was purchased the most times, with 835 purchases.",
+   "error": null,
+   "latency_s": 6.7,
+   "tokens": 2817
+  },
+  {
+   "conv": "C6",
+   "turn": 1,
+   "q": "Which 3 artists have the most tracks?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH artist_tracks AS (SELECT a.name AS artist_name, COUNT(t.track_id) AS track_count FROM chinook.artist AS a JOIN chinook.album AS al ON a.artist_id = al.artist_id JOIN chinook.track AS t ON al.album_id = t.album_id GROUP BY a.artist_id ORDER BY track_count DESC LIMIT 3) SELECT artist_name, track_count FROM artist_tracks LIMIT 500",
+   "rows_head": [
+    [
+     "Iron Maiden",
+     213
+    ],
+    [
+     "U2",
+     135
+    ],
+    [
+     "Led Zeppelin",
+     114
+    ]
+   ],
+   "row_count": 3,
+   "summary": "Iron Maiden has the most tracks with 213, followed by U2 with 135 and Led Zeppelin with 114.",
+   "error": null,
+   "latency_s": 5.7,
+   "tokens": 2202
+  },
+  {
+   "conv": "C6",
+   "turn": 2,
+   "q": "which year were these artists founded?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "not_in_data",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": "Which years were Iron Maiden, U2, and Led Zeppelin founded?",
+   "context_turns": [
+    1
+   ],
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Chinook music store has no founding dates data: no table or column records it. The closest measure it has is purchases: ask which ones were bought the most instead.",
+   "latency_s": 1.6,
+   "tokens": 646
+  },
+  {
+   "conv": "C6",
+   "turn": 3,
+   "q": "how many albums does each of them have?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many albums does Iron Maiden, U2, and Led Zeppelin have?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT a.name AS artist_name, COUNT(al.album_id) AS album_count FROM chinook.artist AS a JOIN chinook.album AS al ON a.artist_id = al.artist_id WHERE a.name IN ('Iron Maiden', 'U2', 'Led Zeppelin') GROUP BY a.artist_id ORDER BY album_count DESC LIMIT 3",
+   "rows_head": [
+    [
+     "Iron Maiden",
+     21
+    ],
+    [
+     "Led Zeppelin",
+     14
+    ],
+    [
+     "U2",
+     10
+    ]
+   ],
+   "row_count": 3,
+   "summary": "Iron Maiden has the most albums with 21, followed by Led Zeppelin with 14, and U2 with 10.",
+   "error": null,
+   "latency_s": 6.2,
+   "tokens": 3179
+  },
+  {
+   "conv": "C7",
+   "turn": 1,
+   "q": "Which album has the most tracks?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH album_tracks AS (SELECT album_id, COUNT(track_id) AS track_count FROM chinook.track GROUP BY album_id) SELECT title FROM chinook.album WHERE album_id = (SELECT album_id FROM album_tracks ORDER BY track_count DESC LIMIT 1) LIMIT 500",
+   "rows_head": [
+    [
+     "Greatest Hits"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Greatest Hits.",
+   "error": null,
+   "latency_s": 4.7,
+   "tokens": 2048
+  },
+  {
+   "conv": "C7",
+   "turn": 2,
+   "q": "who is the artist?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Who is the artist of the album 'Greatest Hits'?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT ar.name FROM chinook.album AS a JOIN chinook.artist AS ar ON a.artist_id = ar.artist_id WHERE a.title = 'Greatest Hits' LIMIT 500",
+   "rows_head": [
+    [
+     "Lenny Kravitz"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The artist of the album 'Greatest Hits' is Lenny Kravitz.",
+   "error": null,
+   "latency_s": 5.7,
+   "tokens": 2734
+  },
+  {
+   "conv": "C7",
+   "turn": 3,
+   "q": "how many different customers bought tracks from that album?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "failed",
+   "error_code": "budget_exhausted",
+   "correct": false,
+   "understood": "How many different customers bought tracks from the album 'Greatest Hits'?",
+   "context_turns": [
+    1
+   ],
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Stopped after 9 steps (the query budget was reached) without a confirmed answer.",
+   "latency_s": 47.6,
+   "tokens": 30643
+  },
+  {
+   "conv": "C8",
+   "turn": 1,
+   "q": "Which employee supports the most customers?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH employee_support AS (SELECT e.first_name, e.last_name, COUNT(c.customer_id) AS customer_count FROM chinook.customer AS c JOIN chinook.employee AS e ON c.support_rep_id = e.employee_id GROUP BY e.first_name, e.last_name) SELECT first_name, last_name, customer_count FROM employee_support ORDER BY customer_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Jane",
+     "Peacock",
+     21
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Jane Peacock supports the most customers, with 21 customers.",
+   "error": null,
+   "latency_s": 6.8,
+   "tokens": 2170
+  },
+  {
+   "conv": "C8",
+   "turn": 2,
+   "q": "what is her job title?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "What is Jane Peacock's job title?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT title FROM chinook.employee WHERE first_name = 'Jane' AND last_name = 'Peacock' LIMIT 500",
+   "rows_head": [
+    [
+     "Sales Support Agent"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Jane Peacock's job title is Sales Support Agent.",
+   "error": null,
+   "latency_s": 9.3,
+   "tokens": 7269
+  },
+  {
+   "conv": "C8",
+   "turn": 3,
+   "q": "and when was she hired?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "When was Jane Peacock hired?",
+   "context_turns": [
+    2
+   ],
+   "sql": "SELECT hire_date FROM chinook.employee WHERE first_name = 'Jane' AND last_name = 'Peacock' LIMIT 500",
+   "rows_head": [
+    [
+     "2002-04-01T00:00:00"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Jane Peacock was hired on April 1, 2002.",
+   "error": null,
+   "latency_s": 5.7,
+   "tokens": 2926
+  },
+  {
+   "conv": "C9",
+   "turn": 1,
+   "q": "Which 2 countries have the most customers?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH customer_counts AS (SELECT billing_country AS country, COUNT(*) AS customer_count FROM chinook.invoice JOIN chinook.customer ON invoice.customer_id = customer.customer_id GROUP BY billing_country) SELECT country, customer_count FROM customer_counts ORDER BY customer_count DESC LIMIT 2",
+   "rows_head": [
+    [
+     "USA",
+     91
+    ],
+    [
+     "Canada",
+     56
+    ]
+   ],
+   "row_count": 2,
+   "summary": "The two countries with the most customers are the USA and Canada, with 91 and 56 customers respectively.",
+   "error": null,
+   "latency_s": 6.8,
+   "tokens": 3935
+  },
+  {
+   "conv": "C9",
+   "turn": 2,
+   "q": "what is the total invoice amount for each of those countries?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "What is the total invoice amount for each of the USA and Canada?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT i.billing_country, SUM(i.total) AS total_invoice_amount FROM chinook.invoice AS i JOIN chinook.customer AS c ON i.customer_id = c.customer_id WHERE i.billing_country IN ('USA', 'Canada') GROUP BY i.billing_country LIMIT 500",
+   "rows_head": [
+    [
+     "USA",
+     523.06
+    ],
+    [
+     "Canada",
+     303.96
+    ]
+   ],
+   "row_count": 2,
+   "summary": "The total invoice amounts for the USA and Canada are $523.06 and $303.96, respectively.",
+   "error": null,
+   "latency_s": 6.7,
+   "tokens": 2940
+  },
+  {
+   "conv": "C10",
+   "turn": 1,
+   "q": "How many tracks are there?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "SELECT COUNT(*) FROM chinook.track LIMIT 500",
+   "rows_head": [
+    [
+     3503
+    ]
+   ],
+   "row_count": 1,
+   "summary": "There are 3,503 tracks in the Chinook database.",
+   "error": null,
+   "latency_s": 3.6,
+   "tokens": 1934
+  },
+  {
+   "conv": "C10",
+   "turn": 2,
+   "q": "How many playlists are there?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many playlists are there?",
+   "context_turns": [],
+   "sql": "SELECT COUNT(*) FROM chinook.playlist LIMIT 500",
+   "rows_head": [
+    [
+     18
+    ]
+   ],
+   "row_count": 1,
+   "summary": "There are 18 playlists in the Chinook database.",
+   "error": null,
+   "latency_s": 4.2,
+   "tokens": 2466
+  },
+  {
+   "conv": "C10",
+   "turn": 3,
+   "q": "Which media type is used by the most tracks?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which media type is used by the most tracks?",
+   "context_turns": [],
+   "sql": "WITH track_counts AS (SELECT media_type_id, COUNT(track_id) AS track_count FROM chinook.track GROUP BY media_type_id), media_type_names AS (SELECT media_type_id, name FROM chinook.media_type) SELECT mt.name AS media_type_name, tc.track_count FROM track_counts AS tc JOIN media_type_names AS mt ON tc.media_type_id = mt.media_type_id ORDER BY tc.track_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "MPEG audio file",
+     3034
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The media type used by the most tracks is MPEG audio file, with 3,034 tracks.",
+   "error": null,
+   "latency_s": 8.4,
+   "tokens": 4588
+  },
+  {
+   "conv": "C11",
+   "turn": 1,
+   "q": "Which genre has the longest average track length?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH genre_avg_track_length AS (SELECT g.name AS genre_name, AVG(t.milliseconds / 60000.0) AS avg_track_length FROM chinook.genre AS g JOIN chinook.track AS t ON g.genre_id = t.genre_id GROUP BY g.name) SELECT genre_name, avg_track_length FROM genre_avg_track_length ORDER BY avg_track_length DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Sci Fi & Fantasy",
+     48.52971730769231
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The genre with the longest average track length is Sci Fi & Fantasy, with an average track length of 48.53 minutes.",
+   "error": null,
+   "latency_s": 5.2,
+   "tokens": 2163
+  },
+  {
+   "conv": "C11",
+   "turn": 2,
+   "q": "How many employees are there?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many employees are there?",
+   "context_turns": [],
+   "sql": "SELECT COUNT(*) FROM chinook.employee LIMIT 500",
+   "rows_head": [
+    [
+     8
+    ]
+   ],
+   "row_count": 1,
+   "summary": "There are 8 employees in the Chinook database.",
+   "error": null,
+   "latency_s": 3.6,
+   "tokens": 2486
+  },
+  {
+   "conv": "C12",
+   "turn": 1,
+   "q": "which artist have more albums?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH artist_albums AS (SELECT a.name AS artist_name, COUNT(*) AS album_count FROM chinook.artist AS a JOIN chinook.album AS al ON a.artist_id = al.artist_id GROUP BY a.artist_id ORDER BY album_count DESC LIMIT 1) SELECT artist_name FROM artist_albums LIMIT 500",
+   "rows_head": [
+    [
+     "Iron Maiden"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Iron Maiden.",
+   "error": null,
+   "latency_s": 4.7,
+   "tokens": 2038
+  },
+  {
+   "conv": "C12",
+   "turn": 2,
+   "q": "list out the top 5 famous song from them",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "What are the top 5 famous songs by Iron Maiden?",
+   "context_turns": [
+    1
+   ],
+   "sql": "WITH iron_maiden_songs AS (SELECT t.name AS song_name, COUNT(il.invoice_line_id) AS sale_count FROM chinook.track AS t JOIN chinook.invoice_line AS il ON t.track_id = il.track_id JOIN chinook.album AS al ON t.album_id = al.album_id JOIN chinook.artist AS a ON al.artist_id = a.artist_id WHERE a.name = 'Iron Maiden' GROUP BY t.track_id ORDER BY sale_count DESC LIMIT 5) SELECT song_name FROM iron_maiden_songs LIMIT 500",
+   "rows_head": [
+    [
+     "The Thin Line Between Love & Hate"
+    ],
+    [
+     "Hallowed Be Thy Name"
+    ],
+    [
+     "For the Greater Good of God"
+    ]
+   ],
+   "row_count": 5,
+   "summary": "Iron Maiden's top 5 famous songs are 'The Thin Line Between Love & Hate', 'Hallowed Be Thy Name', 'For the Greater Good of God', 'Can I Play With Madness', and 'The Trooper'.",
+   "error": null,
+   "latency_s": 7.7,
+   "tokens": 3005
+  },
+  {
+   "conv": "N1",
+   "turn": 1,
+   "q": "Which 3 products have generated the most revenue?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "SELECT p.product_name, SUM(od.unit_price * od.quantity * (1 - od.discount)) AS total_revenue FROM northwind.order_details AS od JOIN northwind.products AS p ON od.product_id = p.product_id GROUP BY p.product_name ORDER BY total_revenue DESC LIMIT 3",
+   "rows_head": [
+    [
+     "C\u00f4te de Blaye",
+     141396.7356273254
+    ],
+    [
+     "Th\u00fcringer Rostbratwurst",
+     80368.6724385033
+    ],
+    [
+     "Raclette Courdavault",
+     71155.69990943
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The three products that have generated the most revenue are C\u00f4te de Blaye, Th\u00fcringer Rostbratwurst, and Raclette Courdavault. C\u00f4te de Blaye has the highest revenue of 141,396.74, while Raclette Courdavault has the lowest revenue of 71,155.70.",
+   "error": null,
+   "latency_s": 11.4,
+   "tokens": 6939
+  },
+  {
+   "conv": "N1",
+   "turn": 2,
+   "q": "which suppliers make them?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which suppliers make C\u00f4te de Blaye, Th\u00fcringer Rostbratwurst, and Raclette Courdavault?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT s.company_name FROM northwind.products AS p JOIN northwind.suppliers AS s ON p.supplier_id = s.supplier_id WHERE p.product_name IN ('C\u00f4te de Blaye', 'Th\u00fcringer Rostbratwurst', 'Raclette Courdavault') LIMIT 500",
+   "rows_head": [
+    [
+     "Plutzer Lebensmittelgro\u00dfm\u00e4rkte AG"
+    ],
+    [
+     "Aux joyeux eccl\u00e9siastiques"
+    ],
+    [
+     "Gai p\u00e2turage"
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The suppliers that make C\u00f4te de Blaye, Th\u00fcringer Rostbratwurst, and Raclette Courdavault are Plutzer Lebensmittelgro\u00dfm\u00e4rkte AG, Aux joyeux eccl\u00e9siastiques, and Gai p\u00e2turage.",
+   "error": null,
+   "latency_s": 7.8,
+   "tokens": 3543
+  },
+  {
+   "conv": "N1",
+   "turn": 3,
+   "q": "which countries are those suppliers in?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which countries are the suppliers of C\u00f4te de Blaye, Th\u00fcringer Rostbratwurst, and Raclette Courdavault in?",
+   "context_turns": [
+    2
+   ],
+   "sql": "SELECT DISTINCT s.country FROM northwind.products AS p JOIN northwind.suppliers AS s ON p.supplier_id = s.supplier_id WHERE p.product_name IN ('C\u00f4te de Blaye', 'Th\u00fcringer Rostbratwurst', 'Raclette Courdavault') LIMIT 500",
+   "rows_head": [
+    [
+     "France"
+    ],
+    [
+     "Germany"
+    ]
+   ],
+   "row_count": 2,
+   "summary": "The suppliers of C\u00f4te de Blaye, Th\u00fcringer Rostbratwurst, and Raclette Courdavault are France and Germany.",
+   "error": null,
+   "latency_s": 6.2,
+   "tokens": 3792
+  },
+  {
+   "conv": "N2",
+   "turn": 1,
+   "q": "Which employee handled the most orders?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH employee_orders AS (SELECT o.employee_id, COUNT(*) AS order_count FROM northwind.orders AS o JOIN northwind.employees AS e ON o.employee_id = e.employee_id GROUP BY o.employee_id) SELECT e.first_name, e.last_name, eo.order_count FROM employee_orders AS eo JOIN northwind.employees AS e ON eo.employee_id = e.employee_id ORDER BY eo.order_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Margaret",
+     "Peacock",
+     156
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Margaret Peacock handled the most orders with 156 orders.",
+   "error": null,
+   "latency_s": 5.2,
+   "tokens": 2391
+  },
+  {
+   "conv": "N2",
+   "turn": 2,
+   "q": "how many of those orders were shipped after the required date?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many orders handled by Margaret Peacock were shipped after the required date?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT COUNT(*) AS order_count FROM northwind.orders AS o JOIN northwind.employees AS e ON o.employee_id = e.employee_id WHERE e.first_name = 'Margaret' AND e.last_name = 'Peacock' AND o.shipped_date > o.required_date LIMIT 500",
+   "rows_head": [
+    [
+     10
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Margaret Peacock handled 10 orders that were shipped after the required date.",
+   "error": null,
+   "latency_s": 5.7,
+   "tokens": 3101
+  },
+  {
+   "conv": "N2",
+   "turn": 3,
+   "q": "who is her manager?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Who is Margaret Peacock's manager?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT e.first_name, e.last_name FROM northwind.employees AS e JOIN northwind.employees AS m ON e.employee_id = m.reports_to WHERE m.first_name = 'Margaret' AND m.last_name = 'Peacock' LIMIT 500",
+   "rows_head": [
+    [
+     "Andrew",
+     "Fuller"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Margaret Peacock's manager is Andrew Fuller.",
+   "error": null,
+   "latency_s": 5.2,
+   "tokens": 3287
+  },
+  {
+   "conv": "N3",
+   "turn": 1,
+   "q": "Which customer placed the most orders?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH order_counts AS (SELECT customer_id, COUNT(*) AS order_count FROM northwind.orders GROUP BY customer_id ORDER BY order_count DESC LIMIT 1) SELECT company_name FROM northwind.customers WHERE customer_id = (SELECT customer_id FROM order_counts) LIMIT 500",
+   "rows_head": [
+    [
+     "Save-a-lot Markets"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Save-a-lot Markets.",
+   "error": null,
+   "latency_s": 4.2,
+   "tokens": 2293
+  },
+  {
+   "conv": "N3",
+   "turn": 2,
+   "q": "what city is it in?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "What city is Save-a-lot Markets located in?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT c.city FROM northwind.customers AS c JOIN northwind.orders AS o ON c.customer_id = o.customer_id WHERE c.company_name = 'Save-a-lot Markets' LIMIT 1",
+   "rows_head": [
+    [
+     "Boise"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Save-a-lot Markets is located in Boise.",
+   "error": null,
+   "latency_s": 5.8,
+   "tokens": 3007
+  },
+  {
+   "conv": "N3",
+   "turn": 3,
+   "q": "what is the most expensive product they ever ordered?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": "What is the most expensive product Save-a-lot Markets ever ordered?",
+   "context_turns": [
+    2
+   ],
+   "sql": "WITH order_details_with_product AS (SELECT od.order_id, od.product_id, od.unit_price, p.product_name, c.company_name FROM northwind.order_details AS od JOIN northwind.products AS p ON od.product_id = p.product_id JOIN northwind.orders AS o ON od.order_id = o.order_id JOIN northwind.customers AS c ON o.customer_id = c.customer_id), most_expensive_order AS (SELECT odw.product_id, MAX(odw.unit_price) AS max_price FROM order_details_with_product AS odw WHERE odw.company_name = 'Save-a-lot Markets' GROUP BY odw.product_id) SELECT p.product_name FROM northwind.products AS p JOIN most_expensive_order AS mo ON p.product_id = mo.product_id LIMIT 1",
+   "rows_head": [
+    [
+     "Chef Anton's Gumbo Mix"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Chef Anton's Gumbo Mix.",
+   "error": null,
+   "latency_s": 15.5,
+   "tokens": 8943
+  },
+  {
+   "conv": "N4",
+   "turn": 1,
+   "q": "How many orders were placed in 1997?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "SELECT COUNT(order_id) AS order_count FROM northwind.orders WHERE EXTRACT(YEAR FROM order_date) = 1997 LIMIT 500",
+   "rows_head": [
+    [
+     408
+    ]
+   ],
+   "row_count": 1,
+   "summary": "408.",
+   "error": null,
+   "latency_s": 4.2,
+   "tokens": 2271
+  },
+  {
+   "conv": "N4",
+   "turn": 2,
+   "q": "and in 1998?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many orders were placed in 1998?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT COUNT(order_id) AS order_count FROM northwind.orders WHERE EXTRACT(YEAR FROM order_date) = 1998 LIMIT 500",
+   "rows_head": [
+    [
+     270
+    ]
+   ],
+   "row_count": 1,
+   "summary": "270.",
+   "error": null,
+   "latency_s": 5.2,
+   "tokens": 2974
+  },
+  {
+   "conv": "N4",
+   "turn": 3,
+   "q": "Which shipper carried the most orders?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which shipper carried the most orders?",
+   "context_turns": [],
+   "sql": "WITH order_shippers AS (SELECT o.ship_via, COUNT(*) AS order_count FROM northwind.orders AS o JOIN northwind.shippers AS s ON o.ship_via = s.shipper_id GROUP BY o.ship_via) SELECT s.company_name, os.order_count FROM northwind.shippers AS s JOIN order_shippers AS os ON s.shipper_id = os.ship_via ORDER BY os.order_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "United Package",
+     326
+    ]
+   ],
+   "row_count": 1,
+   "summary": "company name: United Package; order count: 326.",
+   "error": null,
+   "latency_s": 6.7,
+   "tokens": 3056
+  },
+  {
+   "conv": "N5",
+   "turn": 1,
+   "q": "Which category has the most products?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH product_categories AS (SELECT p.category_id, c.category_name, COUNT(*) AS product_count FROM northwind.products AS p JOIN northwind.categories AS c ON p.category_id = c.category_id GROUP BY p.category_id, c.category_name) SELECT category_name, product_count FROM product_categories ORDER BY product_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Confections",
+     13
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The category with the most products is Confections, with 13 products.",
+   "error": null,
+   "latency_s": 5.7,
+   "tokens": 2392
+  },
+  {
+   "conv": "N5",
+   "turn": 2,
+   "q": "list them",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "List the products in the Confections category.",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT p.product_name FROM northwind.products AS p JOIN northwind.categories AS c ON p.category_id = c.category_id WHERE c.category_name = 'Confections' LIMIT 500",
+   "rows_head": [
+    [
+     "Pavlova"
+    ],
+    [
+     "Teatime Chocolate Biscuits"
+    ],
+    [
+     "Sir Rodney's Marmalade"
+    ]
+   ],
+   "row_count": 13,
+   "summary": "Pavlova, Teatime Chocolate Biscuits, Sir Rodney's Marmalade, Sir Rodney's Scones, NuNuCa Nu\u00df-Nougat-Creme, Gumb\u00e4r Gummib\u00e4rchen, Schoggi Schokolade, Zaanse koeken \u2026 (13 rows).",
+   "error": null,
+   "latency_s": 4.7,
+   "tokens": 3105
+  },
+  {
+   "conv": "N5",
+   "turn": 3,
+   "q": "Which product has the best customer reviews?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "not_in_data",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": "Which product has the best customer reviews?",
+   "context_turns": [],
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Northwind traders has no ratings or reviews data: no table or column records it. The closest measure it has is purchases: ask which ones were bought the most instead.",
+   "latency_s": 1.0,
+   "tokens": 720
+  },
+  {
+   "conv": "R1",
+   "turn": 1,
+   "q": "Which 3 countries outside the United Kingdom generated the most revenue?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH revenue_by_country AS (SELECT s.country AS country, SUM(s.line_total) AS total_revenue FROM retail.sales AS s WHERE s.country <> 'United Kingdom' GROUP BY s.country ORDER BY total_revenue DESC LIMIT 3) SELECT country, total_revenue FROM revenue_by_country LIMIT 500",
+   "rows_head": [
+    [
+     "Netherlands",
+     283889.34
+    ],
+    [
+     "EIRE",
+     271164.3
+    ],
+    [
+     "Germany",
+     205569.89
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The three countries outside the United Kingdom that generated the most revenue are Netherlands, EIRE, and Germany. Netherlands had the highest revenue of 283,889.34, followed by EIRE with 271,164.3, and Germany with 205,569.89.",
+   "error": null,
+   "latency_s": 11.8,
+   "tokens": 7712
+  },
+  {
+   "conv": "R1",
+   "turn": 2,
+   "q": "how many customers does each of them have?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many customers does each of the countries Netherlands, EIRE, and Germany have?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT s.country, COUNT(DISTINCT s.customer_id) AS customer_count FROM retail.sales AS s WHERE s.country IN ('Netherlands', 'EIRE', 'Germany') GROUP BY s.country ORDER BY customer_count DESC LIMIT 500",
+   "rows_head": [
+    [
+     "Germany",
+     94
+    ],
+    [
+     "Netherlands",
+     9
+    ],
+    [
+     "EIRE",
+     3
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The query shows that Germany has the highest number of customers with 94, followed by Netherlands with 9, and EIRE with 3 customers.",
+   "error": null,
+   "latency_s": 8.3,
+   "tokens": 5005
+  },
+  {
+   "conv": "R2",
+   "turn": 1,
+   "q": "Which product sold the most units?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH product_sales AS (SELECT description, SUM(quantity) AS total_units_sold FROM retail.sales GROUP BY description ORDER BY total_units_sold DESC LIMIT 1) SELECT description FROM product_sales LIMIT 500",
+   "rows_head": [
+    [
+     "PAPER CRAFT , LITTLE BIRDIE"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "PAPER CRAFT , LITTLE BIRDIE.",
+   "error": null,
+   "latency_s": 4.6,
+   "tokens": 1959
+  },
+  {
+   "conv": "R2",
+   "turn": 2,
+   "q": "in which country was it bought the most?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "In which country was 'PAPER CRAFT , LITTLE BIRDIE' bought the most?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT country FROM retail.sales WHERE description = 'PAPER CRAFT , LITTLE BIRDIE' GROUP BY country ORDER BY SUM(quantity) DESC LIMIT 1",
+   "rows_head": [
+    [
+     "United Kingdom"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The country where 'PAPER CRAFT , LITTLE BIRDIE' was bought the most was the United Kingdom.",
+   "error": null,
+   "latency_s": 6.2,
+   "tokens": 2721
+  },
+  {
+   "conv": "R2",
+   "turn": 3,
+   "q": "how much revenue did it make in total?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "What is the total revenue generated by 'PAPER CRAFT , LITTLE BIRDIE'?",
+   "context_turns": [
+    2
+   ],
+   "sql": "SELECT SUM(s.line_total) AS total_revenue FROM retail.sales AS s JOIN retail.products AS p ON s.stock_code = p.stock_code WHERE p.description = 'PAPER CRAFT , LITTLE BIRDIE' LIMIT 500",
+   "rows_head": [
+    [
+     168469.6
+    ]
+   ],
+   "row_count": 1,
+   "summary": "168,469.60.",
+   "error": null,
+   "latency_s": 7.7,
+   "tokens": 3074
+  },
+  {
+   "conv": "R3",
+   "turn": 1,
+   "q": "What was the total revenue in 2011?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "SELECT SUM(line_total) AS total_revenue FROM retail.sales WHERE invoice_date >= '2011-01-01' AND invoice_date < '2012-01-01' LIMIT 500",
+   "rows_head": [
+    [
+     9494110.51
+    ]
+   ],
+   "row_count": 1,
+   "summary": "9,494,110.51.",
+   "error": null,
+   "latency_s": 4.6,
+   "tokens": 2006
+  },
+  {
+   "conv": "R3",
+   "turn": 2,
+   "q": "and in 2010?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "What was the total revenue in 2010?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT SUM(line_total) AS total_revenue FROM retail.sales WHERE invoice_date >= '2010-01-01' AND invoice_date < '2011-01-01' LIMIT 500",
+   "rows_head": [
+    [
+     778008.36
+    ]
+   ],
+   "row_count": 1,
+   "summary": "778,008.36.",
+   "error": null,
+   "latency_s": 6.2,
+   "tokens": 2772
+  },
+  {
+   "conv": "R3",
+   "turn": 3,
+   "q": "How many invoices were there in 2011?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many invoices were there in 2011?",
+   "context_turns": [],
+   "sql": "SELECT COUNT(invoice_no) AS invoice_count FROM retail.invoices WHERE invoice_date >= '2011-01-01' AND invoice_date < '2012-01-01' LIMIT 500",
+   "rows_head": [
+    [
+     23875
+    ]
+   ],
+   "row_count": 1,
+   "summary": "23,875.",
+   "error": null,
+   "latency_s": 5.7,
+   "tokens": 2650
+  },
+  {
+   "conv": "R4",
+   "turn": 1,
+   "q": "Which customer spent the most?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH customer_spent AS (SELECT customer_id, SUM(line_total) AS total_spent FROM retail.sales WHERE customer_id IS NOT NULL GROUP BY customer_id) SELECT customer_id, total_spent FROM customer_spent ORDER BY total_spent DESC LIMIT 1",
+   "rows_head": [
+    [
+     14646,
+     279138.02
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Customer 14646 spent the most, with a total of $279,138.02.",
+   "error": null,
+   "latency_s": 14.5,
+   "tokens": 9580
+  },
+  {
+   "conv": "R4",
+   "turn": 2,
+   "q": "which country is that customer from?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which country is Customer 14646 from?",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT co.name FROM retail.customers AS c JOIN retail.countries AS co ON c.country_id = co.country_id WHERE c.customer_id = 14646 LIMIT 500",
+   "rows_head": [
+    [
+     "Netherlands"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Netherlands.",
+   "error": null,
+   "latency_s": 5.1,
+   "tokens": 2704
+  },
+  {
+   "conv": "R4",
+   "turn": 3,
+   "q": "what rating did that customer give us?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "not_in_data",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": "What rating did Customer 14646 give us?",
+   "context_turns": [
+    1
+   ],
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "UCI Online Retail has no ratings or reviews data: no table or column records it. The closest measure it has is purchases: ask which ones were bought the most instead.",
+   "latency_s": 1.6,
+   "tokens": 674
+  },
+  {
+   "conv": "N6",
+   "turn": 1,
+   "q": "Which category has the fewest products?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "sql": "WITH product_counts AS (SELECT category_id, COUNT(*) AS product_count FROM northwind.products GROUP BY category_id) SELECT category_name FROM northwind.categories WHERE category_id = (SELECT category_id FROM product_counts ORDER BY product_count ASC LIMIT 1) LIMIT 500",
+   "rows_head": [
+    [
+     "Produce"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Produce.",
+   "error": null,
+   "latency_s": 4.7,
+   "tokens": 2306
+  },
+  {
+   "conv": "N6",
+   "turn": 2,
+   "q": "list them",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "List the products in the Produce category.",
+   "context_turns": [
+    1
+   ],
+   "sql": "SELECT product_name FROM northwind.products WHERE category_id = (SELECT category_id FROM northwind.categories WHERE category_name = 'Produce') LIMIT 500",
+   "rows_head": [
+    [
+     "Uncle Bob's Organic Dried Pears"
+    ],
+    [
+     "Tofu"
+    ],
+    [
+     "R\u00f6ssle Sauerkraut"
+    ]
+   ],
+   "row_count": 5,
+   "summary": "The Produce category includes 5 products: Uncle Bob's Organic Dried Pears, Tofu, R\u00f6ssle Sauerkraut, Manjimup Dried Apples, and Longlife Tofu.",
+   "error": null,
+   "latency_s": 5.7,
+   "tokens": 3022
+  }
+ ]
+}

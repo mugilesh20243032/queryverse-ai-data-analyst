@@ -297,7 +297,10 @@ class Diagnoser:
                     # filtered on the wrong column. 'India' inside 'COWBOYS AND INDIANS BIRTHDAY CARD' is not one.
                     multi_word = len(re.findall(r"[A-Za-z0-9]{3,}", value)) >= 2      # a whole phrase, not one word inside other text
                     whole = how in ("exact", "initials", "all words") or how.startswith("alias") or (how == "contains" and multi_word)
-                    if whole and t and hit["column"] == c:
+                    queried = self.tools.catalog.tables.get(t) if t else None
+                    if whole and t and hit["column"] == c and queried is not None and queried.kind == "view":
+                        # only a VIEW filters rows out by design; for a base table the value simply lives in another
+                        # table (seen live: employee 'Jane Peacock' searched in customer.first_name), so retry there
                         note = f"'{value}' exists in {hit['table']}.{c} ({m[1]:,} rows) but not in {t}"
                         d.probes.append(Probe(f"look for '{value}' elsewhere", m[1],
                                               note=f"absent: {note} (rows there are excluded by the view's rules)"))
