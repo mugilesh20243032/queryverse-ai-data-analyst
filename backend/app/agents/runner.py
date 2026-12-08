@@ -13,23 +13,17 @@ from sqlalchemy import func, select, update
 from ..db.models import Analysis, Conversation
 from ..db.session import session_scope
 from ..services import events
+from ..services.memory import MEMORY_TURNS, REMEMBERED, turn_memory
 from ..shared.logging import get_logger
 from ..shared.tracing import flush, graph_callbacks, run_span
 from .graph import Deps, build_graph, safe_error
 
 log = get_logger("runner")
-CONTEXT_TURNS = 3
 
 MESSAGES = {
     "rejected_unsafe": "This request was blocked: only read-only questions about the dataset are allowed.",
     "failed": "Couldn't find a working query within the investigation budget.",
 }
-
-
-def _turn_context(a: Analysis) -> dict[str, Any]:
-    return {"question": a.standalone_question or a.question, "sql": a.sql, "columns": a.columns, "types": a.column_types,
-            "rows": a.rows, "row_count": a.row_count, "truncated": a.truncated, "explanation": a.explanation,
-            "chart": (a.chart or {}).get("type")}
 
 
 class AnalysisRunner:
@@ -47,9 +41,9 @@ class AnalysisRunner:
                 conv = await s.get(Conversation, conversation_id, with_for_update=True)
                 turn = ((await s.execute(select(func.coalesce(func.max(Analysis.turn), 0))
                                             .where(Analysis.conversation_id == conversation_id))).scalar_one() or 0) + 1
-                prev = (await s.execute(select(Analysis).where(Analysis.conversation_id == conversation_id, Analysis.status == "completed")
-                                        .order_by(Analysis.turn.desc()).limit(CONTEXT_TURNS))).scalars().all()
-                context = [_turn_context(a) for a in reversed(prev)]
+                prev = (await s.execute(select(Analysis).where(Analysis.conversation_id == conversation_id, Analysis.status.in_(REMEMBERED))
+                                        .order_by(Analysis.turn.desc()).limit(MEMORY_TURNS))).scalars().all()
+                context = [turn_memory(a) for a in reversed(prev)]
                 if conv is not None:
                     if turn == 1 and conv.title in ("", "New chat"):
                         conv.title = question[:80]
@@ -97,6 +91,8 @@ class AnalysisRunner:
             a.checks = final.get("checks", a.checks)
             a.investigation = final.get("diagnosis", a.investigation)
             a.kind = final.get("kind") or a.kind
+            if final.get("focus") and a.kind in ("follow_up", "revisualize"):
+                a.context_turns = [final["focus"]]
             if final.get("standalone") and final.get("standalone") != question:
                 a.standalone_question = final["standalone"]
             used = re.findall(rf"\b{re.escape(self.deps.catalog.schema)}\.(\w+)", final.get("sql_to_run") or "")
@@ -111,7 +107,8 @@ class AnalysisRunner:
                 if a.checks and r["rows"]:
                     a.checks = [c for c in a.checks if c.get("severity") == "warning"]   # warnings the agent accepted stay visible
             elif outcome == "needs_clarification":
-                a.error, a.error_code = draft.get("clarification") or "Please rephrase the question about the retail data.", "needs_clarification"
+                a.error = draft.get("clarification") or "Please rephrase the question about the data."
+                a.error_code = final.get("error_code") or "needs_clarification"
             else:
                 last = (final.get("attempts") or [{}])[-1]
                 a.error = error or final.get("error") or MESSAGES.get(outcome)

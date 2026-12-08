@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../shared";
+import { FollowUpNote } from "../components/FollowUpNote";
 import { Results } from "../components/Results";
 import { api } from "../services/api";
 import type { Analysis } from "../types/api";
@@ -86,5 +87,28 @@ describe("Results", () => {
     await userEvent.setup().click(screen.getByRole("radio", { name: "Donut" }));
     expect(screen.getByRole("radio", { name: "Donut" })).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(spy).toHaveBeenCalledWith("a1", "donut"));
+  });
+});
+
+describe("chat memory", () => {
+  it("says how a follow-up was read and which earlier answer it used", () => {
+    render(<FollowUpNote a={{ ...base, kind: "follow_up", turn: 8, question: "by whom?",
+      standalone_question: "Which customers purchased the track 'The Trooper'?", context_turns: [7] }} />);
+    expect(screen.getByText(/understood as “Which customers purchased the track 'The Trooper'\?”/)).toBeInTheDocument();
+    expect(screen.getByText("uses the answer to turn 7")).toBeInTheDocument();
+  });
+
+  it("shows nothing for a new question and names the source turn of a redrawn chart", () => {
+    const { container } = render(<FollowUpNote a={base} />);
+    expect(container).toBeEmptyDOMElement();
+    render(<FollowUpNote a={{ ...base, kind: "revisualize", question: "as a pie", standalone_question: "as a pie", context_turns: [2] }} />);
+    expect(screen.getByText("redrawn from turn 2")).toBeInTheDocument();
+  });
+
+  it("explains when the data doesn't hold the information asked for", () => {
+    wrap(<Results a={{ ...base, status: "needs_clarification", error_code: "not_in_data",
+      error: "Chinook has no likes or ratings; the closest measure is purchases." }} />);
+    expect(screen.getByText("The data doesn't hold this information")).toBeInTheDocument();
+    expect(screen.getByText(/closest measure is purchases/)).toBeInTheDocument();
   });
 });

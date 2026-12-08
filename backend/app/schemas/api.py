@@ -28,6 +28,7 @@ class AnalysisOut(BaseModel):
     kind: str = "question"
     question: str
     standalone_question: str | None = None
+    context_turns: list[int] = []
     status: str
     stage: str | None
     tables_used: list[str]

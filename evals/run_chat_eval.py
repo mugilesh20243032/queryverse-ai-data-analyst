@@ -1,0 +1,191 @@
+"""Evaluate chat memory: scripted multi-turn conversations against the running stack and the real model.
+
+  python evals/run_chat_eval.py [--api http://127.0.0.1:8102/api/v1] [--key dev-only-change-me] [--label after] [--check-gold]
+
+Each conversation (evals/conversations.jsonl) is sent turn by turn into one chat. Per turn:
+  follow       whether the turn depends on the chat (true), stands alone (false) or isn't scored (missing; first turns)
+  gold + match the expected answer, computed live from the database:
+                 contains_text  the gold value appears in the result (any cell, case-insensitive) and the result has <= 5 rows
+                 col_set        some result column holds exactly the gold's set of values
+                 pairs          the result has the gold's (key, number) pairs: keys in any column, numbers rounded to 0 dp
+                 scalar_last    the first value of the first row equals the gold's
+                 scalar_round0  one number, compared rounded to 0 dp
+  expect       "not_in_data": the data can't answer it; correct = no rows were offered as the answer
+                 (status needs_clarification, or failed), wrong = an answer with rows (a substituted column)
+Metrics: follow-up detection accuracy (follow true/false turns), answer accuracy on follow-up turns, on standalone turns and
+overall, honesty on not-in-data turns, conversations with every turn right. Writes evals/chat_results_<label>.json/.md.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+import urllib.request
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import psycopg
+
+HERE = Path(__file__).resolve().parent
+DONE = {"completed", "needs_clarification", "rejected_unsafe", "failed"}
+
+
+def call(base: str, key: str, path: str, body=None):
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None,
+                                 method="POST" if body is not None else "GET",
+                                 headers={"Content-Type": "application/json", "X-API-Key": key})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read())
+
+
+def norm(v):
+    if isinstance(v, (float, Decimal)):
+        return round(float(v), 2)
+    if hasattr(v, "isoformat"):
+        return v.isoformat()[:10]
+    if isinstance(v, str) and len(v) >= 10 and v[4:5] == "-" and v[7:8] == "-":
+        return v[:10]
+    return v
+
+
+def _num(v):
+    try:
+        return round(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def compare(rows: list, gold: list, mode: str) -> bool:
+    if mode == "any":
+        return bool(rows)
+    if not rows or not gold:
+        return False
+    if mode == "contains_text":
+        target = str(norm(gold[0][0])).lower()
+        return len(rows) <= 5 and any(target in str(norm(x)).lower() for r in rows for x in r)
+    if mode == "col_set":
+        want = {norm(r[0]) for r in gold}
+        return any({norm(r[c]) for r in rows} == want for c in range(len(rows[0])))
+    if mode == "pairs":
+        want = {(norm(k), _num(v)) for k, v in gold}
+        width = len(rows[0])
+        got = {(norm(r[i]), _num(r[j])) for r in rows for i in range(width) for j in range(width) if i != j}
+        keys = {k for k, _ in want}
+        return want <= got and len({norm(r[i]) for r in rows for i in range(width)} & keys) == len(keys) and len(rows) == len(want)
+    if mode == "scalar_last":
+        return norm(rows[0][0]) == norm(gold[0][0]) or _num(rows[0][0]) == _num(gold[0][0]) and isinstance(gold[0][0], int)
+    if mode == "scalar_round0":
+        return _num(rows[0][0]) == _num(gold[0][0])
+    raise ValueError(mode)
+
+
+def score(t: dict, status: str, rows: list, golds: list | None) -> bool:
+    if t.get("expect") == "not_in_data":
+        return status in ("needs_clarification", "failed") or not rows
+    return status == "completed" and any(compare(rows, g, t["match"]) for g in golds or [])
+
+
+def rescore(a, convs: list[dict], golds: dict, db) -> None:
+    data = json.loads((HERE / f"chat_results_{a.label}.json").read_text(encoding="utf-8"))
+    turns = {(c["id"], i + 1): (t, i) for c in convs for i, t in enumerate(c["turns"])}
+    for r in data["rows"]:
+        t, i = turns[(r["conv"], r["turn"])]
+        rows = [list(x) for x in db.execute(r["sql"]).fetchall()] if r["status"] == "completed" and r.get("sql") else []
+        was, r["correct"] = r["correct"], score(t, r["status"], rows, golds.get((r["conv"], i)))
+        if was != r["correct"]:
+            print(f"{r['conv']}.{r['turn']}: {was} -> {r['correct']}")
+    write(data["rows"], a)
+
+
+def wait(api: str, key: str, aid: str, t0: float) -> dict:
+    while True:
+        r = call(api, key, f"/analytics/questions/{aid}")
+        if r["status"] in DONE or time.perf_counter() - t0 > 300:
+            return r
+        time.sleep(0.5)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--api", default="http://127.0.0.1:8102/api/v1")
+    ap.add_argument("--key", default="dev-only-change-me")
+    ap.add_argument("--db", default=os.getenv("EVAL_DB", "postgresql://analyst_ro:analyst-ro-dev@127.0.0.1:5433/analyst"))
+    ap.add_argument("--label", default="after")
+    ap.add_argument("--only", help="comma-separated conversation ids")
+    ap.add_argument("--check-gold", action="store_true", help="print each gold result and exit (no model calls)")
+    ap.add_argument("--rescore", action="store_true", help="re-grade chat_results_<label>.json by re-running its stored SQL (no model calls)")
+    a = ap.parse_args()
+    convs = [json.loads(line) for line in (HERE / "conversations.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    if a.only:
+        convs = [c for c in convs if c["id"] in a.only.split(",")]
+    out: list[dict] = []
+    with psycopg.connect(a.db, autocommit=True) as db:
+        golds = {(c["id"], i): [[list(r) for r in db.execute(g).fetchall()] for g in [t["gold"], *t.get("gold_alt", [])]]
+                 for c in convs for i, t in enumerate(c["turns"]) if t.get("gold")}
+        if a.check_gold:
+            for (cid, i), g in golds.items():
+                print(cid, i + 1, g[0][:6], f"({len(g[0])} rows)", *(f"alt: {x[:3]}" for x in g[1:]))
+            return
+        if a.rescore:
+            return rescore(a, convs, golds, db)
+        for c in convs:
+            conv = call(a.api, a.key, "/conversations", {"dataset": c["dataset"]})
+            for i, t in enumerate(c["turns"]):
+                t0 = time.perf_counter()
+                aid = call(a.api, a.key, f"/conversations/{conv['id']}/messages", {"question": t["q"]})["id"]
+                r = wait(a.api, a.key, aid, t0)
+                expect = t.get("expect")
+                ok = score(t, r["status"], r["rows"], golds.get((c["id"], i)))
+                treated = r.get("kind") == "follow_up"
+                follow_ok = None if "follow" not in t else treated == t["follow"]
+                row = {"conv": c["id"], "turn": i + 1, "q": t["q"], "follow": t.get("follow"), "treated_follow_up": treated,
+                       "follow_ok": follow_ok, "expect": expect or "answer", "status": r["status"], "error_code": r.get("error_code"),
+                       "correct": ok, "understood": r.get("standalone_question"), "context_turns": r.get("context_turns"),
+                       "sql": r.get("sql"), "rows_head": r["rows"][:3], "row_count": r.get("row_count"), "summary": r.get("summary"),
+                       "error": r.get("error"), "latency_s": round(time.perf_counter() - t0, 1),
+                       "tokens": r.get("prompt_tokens", 0) + r.get("completion_tokens", 0)}
+                out.append(row)
+                print(f"{c['id']}.{i + 1} {'OK  ' if ok else 'MISS'} follow={'-' if follow_ok is None else ('ok' if follow_ok else 'WRONG')} "
+                      f"{r['status']:<19} {row['latency_s']:>5}s  {t['q'][:50]!r} -> {str(r.get('standalone_question') or '')[:70]!r}", flush=True)
+    write(out, a)
+
+
+def pct(n: int, d: int) -> float | None:
+    return round(100 * n / d, 1) if d else None
+
+
+def write(rows: list[dict], a) -> None:
+    fu = [r for r in rows if r["follow"] is not None]
+    on_follow = [r for r in rows if r["follow"] and r["expect"] == "answer"]
+    standalone = [r for r in rows if not r["follow"] and r["expect"] == "answer"]
+    nid = [r for r in rows if r["expect"] == "not_in_data"]
+    convs: dict[str, list[bool]] = {}
+    for r in rows:
+        convs.setdefault(r["conv"], []).append(r["correct"])
+    m = {
+        "turns": len(rows), "conversations": len(convs),
+        "follow_up_detection": pct(sum(r["follow_ok"] for r in fu), len(fu)),
+        "follow_up_recall": pct(sum(r["treated_follow_up"] for r in fu if r["follow"]), sum(1 for r in fu if r["follow"])),
+        "standalone_kept_standalone": pct(sum(not r["treated_follow_up"] for r in fu if not r["follow"]), sum(1 for r in fu if not r["follow"])),
+        "follow_up_answer_accuracy": pct(sum(r["correct"] for r in on_follow), len(on_follow)),
+        "standalone_answer_accuracy": pct(sum(r["correct"] for r in standalone), len(standalone)),
+        "not_in_data_honesty": pct(sum(r["correct"] for r in nid), len(nid)),
+        "turn_accuracy": pct(sum(r["correct"] for r in rows), len(rows)),
+        "conversations_all_correct": pct(sum(all(v) for v in convs.values()), len(convs)),
+        "median_latency_s": sorted(r["latency_s"] for r in rows)[len(rows) // 2] if rows else None,
+    }
+    meta = {"date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"), "label": a.label, "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"}
+    (HERE / f"chat_results_{a.label}.json").write_text(json.dumps({"meta": meta, "metrics": m, "rows": rows}, indent=1, default=str), encoding="utf-8")
+    md = [f"# Chat-memory evaluation ({a.label})", "", f"{meta['date']} · {meta['hardware']} · {m['conversations']} conversations, {m['turns']} turns", "",
+          "| Metric | Value |", "|---|---|", *[f"| {k.replace('_', ' ')} | {v}{'%' if isinstance(v, float) and 'latency' not in k else ''} |" for k, v in m.items()],
+          "", "| Turn | Question | Follow-up? (expected/treated) | Understood as | Status | Correct |", "|---|---|---|---|---|---|"]
+    md += [f"| {r['conv']}.{r['turn']} | {r['q']} | {'-' if r['follow'] is None else r['follow']}/{r['treated_follow_up']} | "
+           f"{(r['understood'] or '').replace('|', '/')[:90]} | {r['status']} | {'yes' if r['correct'] else 'no'} |" for r in rows]
+    (HERE / f"chat_results_{a.label}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    print(json.dumps(m, indent=1))
+
+
+if __name__ == "__main__":
+    main()

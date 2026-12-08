@@ -56,7 +56,7 @@ export function Workbench({ a }: { a: Analysis }) {
             {tab === "results" && (a.status === "completed" || a.rows.length ? <DataGrid columns={a.columns} types={a.column_types} rows={a.rows} /> : (
               <div className="grid h-full place-items-center p-6 text-center text-sm text-muted">
                 {a.status === "rejected_unsafe" ? "Blocked before reaching the database: no query was executed."
-                  : a.status === "needs_clarification" ? "No query was run: the question isn't about this dataset."
+                  : a.status === "needs_clarification" ? (a.error_code === "not_in_data" ? "No result: the data doesn't hold this information." : "No query was run: the question isn't about this dataset.")
                   : ["queued", "running"].includes(a.status) ? "Results appear here once the query has run." : "No confirmed result for this question."}
               </div>
             ))}

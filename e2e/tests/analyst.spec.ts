@@ -93,6 +93,19 @@ test("query studio: live pipeline and agent trace, answer, SQL editor, results w
   await expect(insight(page).getByText(/no new query/)).toBeVisible();
 });
 
+test("chat memory: a follow-up is read against the earlier answer and says which turn it used", async ({ page }) => {
+  await signIn(page, "/app/studio");
+  await ask(page, "Which country outside the United Kingdom generated the most revenue?");
+  await expect(insight(page).getByRole("heading", { name: "Answer" })).toBeVisible();
+  await ask(page, "and how many customers does it have?");
+  const turn2 = page.getByRole("button", { name: /^Turn 2:/ });
+  await expect(turn2).toBeVisible();
+  await expect(turn2.getByText("uses the answer to turn 1")).toBeVisible();
+  await expect(turn2.getByText(/understood as/)).toBeVisible();
+  await expect(insight(page).getByRole("heading", { name: "Answer" }).or(insight(page).getByRole("alert"))).toBeVisible();
+  await page.screenshot({ path: shots("chat-follow-up") });
+});
+
 test("an empty first query is investigated in the database before any 'no data' answer", async ({ page }) => {
   await signIn(page, "/app/studio");
   await ask(page, "What was the total revenue from customers in India?");

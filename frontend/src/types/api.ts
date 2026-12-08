@@ -32,7 +32,7 @@ export interface Check { code: string; severity: "blocking" | "warning"; message
 
 export interface Analysis {
   id: string; dataset: string; conversation_id: string | null; turn: number; kind: "question" | "follow_up" | "revisualize";
-  question: string; standalone_question: string | null; status: AnalysisStatus; stage: string | null; tables_used: string[];
+  question: string; standalone_question: string | null; context_turns?: number[]; status: AnalysisStatus; stage: string | null; tables_used: string[];
   sql: string | null; original_sql: string | null; assumptions: string[]; explanation: string | null; attempts: Attempt[];
   columns: string[]; column_types: string[]; rows: Cell[][]; row_count: number; truncated: boolean;
   chart: Chart | null; summary: string | null; key_findings: string[]; summary_source?: "model" | "computed" | null;

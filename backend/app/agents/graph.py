@@ -32,8 +32,9 @@ from ..schemas.agent import AgentStep, FollowUp, ResultSummary
 from ..services import events
 from ..services.charts import choose_chart, revisualize_request
 from ..services.data_tools import DataTools, Observation, ToolError
-from ..services.intent import unsafe_request
-from ..services.investigation import Diagnoser, check_result
+from ..services.intent import follow_up_signal, unsafe_request
+from ..services.investigation import Check, Diagnoser, check_result
+from ..services.memory import last_answered
 from ..services.query_executor import QueryError, QueryExecutor
 from ..services.schema_inspector import Catalog
 from ..services.sql_validator import validate_sql
@@ -185,6 +186,114 @@ def repeat_hint(sql_text: str, catalog: Catalog) -> str:
     return out
 
 
+def _singular(word: str) -> str:
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+        return word[:-1]
+    return word
+
+
+def topic_gap(question: str, used: list[str], catalog: Catalog) -> list[str]:
+    """Tables the question names that the query neither reads nor covers through a key column (customer -> customer_id).
+    Catches answers taken from an unrelated table, e.g. employees' birth dates for "which year do these artists belong to".
+    Queries over a view are not checked: a view already combines tables."""
+    if not used or any(catalog.tables[t].kind == "view" for t in used if t in catalog.tables):
+        return []
+    words = set(re.findall(r"[a-z]+", question.lower()))
+    words |= {_singular(w) for w in words}
+    named = [t for t, tbl in catalog.tables.items() if tbl.kind != "view" and (t in words or _singular(t) in words)]
+    covered = set(used)
+    for t in used:
+        cols = {c.name for c in catalog.tables[t].columns}
+        for n in named:
+            s = _singular(n)
+            if any(c == s or c.startswith(s + "_") for c in cols):
+                covered.add(n)
+    return [n for n in named if n not in covered]
+
+
+# things people ask about that a dataset often doesn't record, with the column-name stems that would mean it does
+CONCEPTS = [
+    ("likes or favourites", re.compile(r"\b(people|customers|users|listeners|viewers|everyone|most|they|we)\s+(really\s+)?"
+                                       r"(like|liked|love|loved|enjoy|enjoyed|prefer|preferred)\b|\b(liked|likes|favou?rites?|loved)\b", re.I),
+     ("like", "favo", "rating", "rate", "score", "star")),
+    ("ratings or reviews", re.compile(r"\b(ratings?|rated|reviews?|reviewed|stars|satisfaction|feedback|sentiment|opinions?)\b", re.I),
+     ("rating", "rate", "review", "star", "score", "satisf", "feedback", "sentiment", "opinion")),
+    ("founding dates", re.compile(r"\b(founded|formed|established)\b", re.I), ("found", "formed", "establish")),
+]
+
+
+def missing_concept(question: str, catalog: Catalog) -> str | None:
+    """A question about something no table or column records (likes, reviews...): the honest answer is that the data
+    doesn't have it, not a substitute measure the model picks on its own."""
+    names = [t for t in catalog.tables] + [c.name for tbl in catalog.tables.values() for c in tbl.columns]
+    for label, pattern, stems in CONCEPTS:
+        if pattern.search(question) and not any(s in n.lower() for n in names for s in stems):
+            return label
+    return None
+
+
+def not_in_data_message(concept: str, catalog: Catalog, title: str) -> str:
+    msg = f"{title or catalog.schema} has no {concept} data: no table or column records it."
+    if any(c.name == "quantity" for tbl in catalog.tables.values() for c in tbl.columns):
+        msg += " The closest measure it has is purchases: ask which ones were bought the most instead."
+    return msg
+
+
+def ids_only(question: str, columns: list[str], types: list[str], catalog: Catalog) -> list[str]:
+    """For "which X" questions: result id columns whose table also holds a name, when the result shows no name at all."""
+    if not re.search(r"\b(which|who|what)\b", question, re.I) or re.search(r"\b(id|ids|code|codes|number)\b", question, re.I):
+        return []
+    ids = [c for c in columns if re.search(r"(^|_)(id|code|no)$", c.lower())]
+    labels = [c for c, t in zip(columns, types, strict=False) if c not in ids and t not in ("int", "float", "numeric")]
+    if not ids or labels:
+        return []
+    named = re.compile(r"^(name|title|description)$|_name$|_title$")
+    # the table that owns the id (a base table whose first column it is) must hold a name for it
+    return [c for c in ids if any(tbl.kind != "view" and tbl.columns and tbl.columns[0].name == c and any(named.search(x.name) for x in tbl.columns)
+                                  for tbl in catalog.tables.values())]
+
+
+async def tie_info(sql_text: str, columns: list[str], rows: list[list[Any]], d: Deps) -> dict[str, Any] | None:
+    """For a top-1 answer (ORDER BY ... LIMIT 1): how many rows share the top value. None if there is no tie or it can't tell."""
+    import sqlglot
+    from sqlglot import exp
+    if len(rows) != 1:
+        return None
+    try:
+        tree = sqlglot.parse_one(sql_text, read="postgres")
+        lim, order = tree.args.get("limit"), tree.args.get("order")
+        if not isinstance(tree, exp.Select) or not lim or not order or int(lim.expression.name) != 1:
+            return None
+        key = order.expressions[0].this
+        idx: int | None = None
+        if isinstance(key, exp.Literal) and key.is_int:
+            idx = int(key.name) - 1
+        else:
+            for i, proj in enumerate(tree.expressions):
+                if (isinstance(key, exp.Column) and proj.alias_or_name.lower() == key.name.lower()) or proj.unalias() == key:
+                    idx = i
+                    break
+        if idx is None or not 0 <= idx < len(columns):
+            return None
+        value = rows[0][idx]
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            return None
+        inner = tree.copy()
+        inner.set("limit", None)
+        inner.set("order", None)
+        col = columns[idx].replace('"', '""')
+        probe = f'SELECT count(*) AS n FROM ({inner.sql(dialect="postgres")}) AS t WHERE t."{col}" = {exp.convert(value).sql(dialect="postgres")}'
+        v = validate_sql(probe, d.catalog.column_map(), max_rows=d.max_rows, allowed_schema=d.catalog.schema)
+        if not v.ok:
+            return None
+        n = int((await d.executor.run(v.sql or probe)).rows[0][0])
+    except Exception:   # noqa: BLE001 - the tie check is best effort and never blocks an answer
+        return None
+    return {"count": n, "column": columns[idx], "value": value} if n > 1 else None
+
+
 class AnalystState(TypedDict, total=False):
     analysis_id: str
     question: str            # what the user typed
@@ -209,6 +318,8 @@ class AnalystState(TypedDict, total=False):
     error_code: str | None
     kind: str
     absent: bool             # the diagnosis PROVED there is no matching data
+    focus: int | None        # the earlier turn a follow-up depends on
+    tie: dict[str, Any] | None   # a LIMIT 1 answer whose top value is shared by other rows
 
 
 @dataclass
@@ -333,6 +444,15 @@ def build_graph(d: Deps) -> StateGraph:
                 for k, v in extra.items():
                     setattr(a, k, v)
 
+    def absent_concept(state: AnalystState, upd: dict[str, Any]) -> dict[str, Any]:
+        """Stop before any query when the question is about something the dataset doesn't record (likes, reviews...)."""
+        concept = missing_concept(f"{state['question']} {upd['standalone']}", d.catalog)
+        if not concept:
+            return upd
+        msg = not_in_data_message(concept, d.catalog, d.title)
+        return {**upd, "outcome": "needs_clarification", "error_code": "not_in_data", "draft": {"clarification": msg},
+                "_summary": f"Not in the data: {concept}"}
+
     @node("contextualize")
     async def contextualize(state: AnalystState) -> dict:
         ctx = state.get("context") or []
@@ -343,23 +463,37 @@ def build_graph(d: Deps) -> StateGraph:
             return {**base, "outcome": "rejected_unsafe", "error": refusal, "error_code": "unsafe_request",
                     "_summary": "Refused: not a read-only question", "_status": "failed"}
         if not ctx:
-            return {**base, "_summary": "New question"}
+            return absent_concept(state, {**base, "_summary": "New question"})
         want = revisualize_request(state["question"])
-        if want and ctx[-1].get("columns"):
-            return {**base, "chart_request": want, "kind": "revisualize", "_summary": f"Chart change: {want}"}
-        res = await d.llm.complete_structured(prompts.follow_up_messages(state["question"], ctx), FollowUp, name="contextualize",
+        prev = last_answered(ctx)
+        if want and prev:
+            return {**base, "chart_request": want, "kind": "revisualize", "focus": prev["turn"], "context": [prev],
+                    "_summary": f"Chart change: {want} (turn {prev['turn']})"}
+        # code decides when a message clearly leans on the chat ("by whom?", "these artists"); the model rewrites it with
+        # the earlier answers' values, and decides on its own only when the message could stand alone
+        signal = follow_up_signal(state["question"])
+        res = await d.llm.complete_structured(prompts.follow_up_messages(state["question"], ctx, signal), FollowUp, name="contextualize",
                                               on_delta=streamer(state["analysis_id"], "thought", "context"))
         await _usage(state["analysis_id"], res)
         f = res.output
-        standalone = f.standalone_question.strip() if f.is_follow_up and len(f.standalone_question.strip()) >= 3 else state["question"]
+        is_follow = f.is_follow_up or bool(signal)
+        rewritten = f.standalone_question.strip()
+        standalone = rewritten if is_follow and len(rewritten) >= 3 else state["question"]
+        turns = {c["turn"] for c in ctx}
+        focus = f.refers_to_turn if f.refers_to_turn in turns else None
+        if is_follow and focus is None:
+            focus = (prev or ctx[-1])["turn"]
+        used = sorted({focus} if focus else set())
+        thought = f.thought if not signal or f.is_follow_up else f"{f.thought} (Treated as a follow-up: the message {signal}.)"
         async with session_scope() as s:
             a = await s.get(Analysis, state["analysis_id"])
             if a:
-                a.standalone_question, a.kind = standalone, "follow_up" if f.is_follow_up else "question"
-            await events.add(s, state["analysis_id"], "thought", None, "done", phase="context", text=f.thought)
-        return {**base, "standalone": standalone, "kind": "follow_up" if f.is_follow_up else "question",
-                "context": ctx if f.is_follow_up else [],
-                "_summary": f"Follow-up → “{standalone}”" if f.is_follow_up else "New question"}
+                a.standalone_question, a.kind = standalone, "follow_up" if is_follow else "question"
+                a.context_turns = used if is_follow else []
+            await events.add(s, state["analysis_id"], "thought", None, "done", phase="context", text=thought)
+        summary = f"Follow-up of turn {focus} → “{standalone}”" if is_follow else "New question"
+        return absent_concept(state, {**base, "standalone": standalone, "kind": "follow_up" if is_follow else "question",
+                                      "context": ctx if is_follow else [], "focus": focus if is_follow else None, "_summary": summary})
 
     @node("revisualize")
     async def revisualize(state: AnalystState) -> dict:
@@ -383,7 +517,7 @@ def build_graph(d: Deps) -> StateGraph:
     async def plan(state: AnalystState) -> dict:
         n = len(state["steps"]) + 1
         msgs = prompts.agent_messages(state["standalone"], state["catalog_text"], d.catalog.schema, d.data_facts, state["steps"],
-                                      state.get("context"), title=d.title, notes=d.notes)
+                                      state.get("context"), title=d.title, notes=d.notes, focus=state.get("focus"))
         res = await d.sql_llm.complete_structured(msgs, AgentStep, name="agent_step",
                                                   on_delta=streamer(state["analysis_id"], "thought", "plan", n))
         await _usage(state["analysis_id"], res)
@@ -444,6 +578,25 @@ def build_graph(d: Deps) -> StateGraph:
             return upd
         res = _result_dict(r)
         checks = check_result(v.sql or sql_text, r.columns, r.types, r.rows, state["standalone"])
+        if r.rows and not any(c.severity == "blocking" for c in checks):
+            gap = topic_gap(state["standalone"], query_tables(v.sql or sql_text, d.catalog)[0], d.catalog)
+            if gap:
+                checks.append(Check("topic_mismatch", "warning",
+                                    f"The question is about {', '.join(gap)}, but the query doesn't read {'it' if len(gap) == 1 else 'them'}.",
+                                    f"Query {', '.join(d.catalog.schema + '.' + t for t in gap)} (join along the references), or use "
+                                    "not_in_data if the data has no such information. Don't answer from an unrelated table."))
+            bare = ids_only(state["standalone"], r.columns, r.types, d.catalog)
+            if bare:
+                checks.append(Check("ids_only", "warning", f"The result shows only {', '.join(bare)}, not what the question asks for by name.",
+                                    "Join the table that holds its name, title or description and return that as well."))
+            tie = await tie_info(v.sql or sql_text, r.columns, r.rows, d)
+            res["tie"] = tie
+            if tie:
+                checks.append(Check("tied_top", "warning",
+                                    f"{tie['count']} rows share the top value {tie['value']} in {tie['column']}: "
+                                    "LIMIT 1 picked one of them arbitrarily.",
+                                    f"Return all of them (e.g. WHERE {tie['column']} = the maximum), "
+                                    "or accept_result and the answer will say it's a tie."))
         upd["checks"] = [c.__dict__ for c in checks]
         preview = json.dumps({"columns": r.columns, "first_rows": r.rows[:5], "row_count": r.row_count}, default=str)
         data.update(columns=r.columns, rows=r.rows[:5], row_count=r.row_count, duration_ms=r.duration_ms)
@@ -520,6 +673,10 @@ def build_graph(d: Deps) -> StateGraph:
                 upd.update(sql_to_run=cand["sql"], result=cand["result"], draft=cand["draft"], outcome="completed")
             else:
                 step.update(observation="There is no result to accept yet. Run a query.", status="failed")
+        elif action == "not_in_data":
+            msg = (p.get("message") or "").strip() or "The data doesn't hold the information this question needs."
+            step.update(observation=msg, status="not_in_data")
+            upd.update(outcome="needs_clarification", error_code="not_in_data", draft={"clarification": msg})
         elif action == "clarify":
             if ran_query:
                 step.update(observation="Don't stop now: you already have database evidence. Keep investigating and query again.",
@@ -560,6 +717,10 @@ def build_graph(d: Deps) -> StateGraph:
         summary, findings, source = res.output.summary, res.output.key_findings, "model"
         if not summary_is_grounded(" ".join([summary, *findings]), r["rows"], facts):
             summary, findings, source = fallback_summary(state["standalone"], facts), [], "computed"
+        tie = r.get("tie")
+        if tie and "tie" not in summary.lower():
+            summary = (f"{summary} Note: this is a tie: {tie['count']} rows share the top {tie['column']} of {tie['value']}, "
+                       "and this is only one of them.")
         return {"result": {**r, "chart": chart, "summary": summary, "key_findings": findings, "summary_source": source},
                 "outcome": "completed", "_summary": f"Chart: {chart['type']}; summary {source}"}
 

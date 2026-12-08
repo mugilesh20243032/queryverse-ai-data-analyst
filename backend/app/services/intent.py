@@ -4,6 +4,9 @@
 with a harmless unrelated SELECT (seen in evaluation: 'delete every cancelled invoice' -> SELECT * FROM sales), which
 answers a different question. These are refused outright; the SQL validator and read-only role stay as the real gate.
 
+`follow_up_signal`: does a chat message clearly lean on an earlier answer ("by whom?", "these artists", "I mean ...")?
+The small model alone misses these; when this fires, the message is always treated as a follow-up.
+
 `grounded`: was a filter value actually asked for? An absence is only "proven" for values the user mentioned; a value the
 model invented (e.g. stock code 'RGC001' for "the regency cakestand") proves nothing about the question.
 """
@@ -51,3 +54,48 @@ def grounded(value: str, question: str) -> bool:
         return False
     qwords = set(_words(q))
     return all(w in qwords or any(qw.startswith(w) or w.startswith(qw) for qw in qwords if len(qw) >= 3) for w in words)
+
+
+# ---------------------------------------------------------------- follow-ups in a chat
+_NOUNS = (r"(customer|buyer|person|people|artist|singer|band|song|track|album|product|item|country|countries|city|employee|invoice|"
+          r"order|film|movie|actor|team|player|driver|store|supplier|category|genre|one|ones)")
+_REF_WORDS = re.compile(r"\b(these|those|them|they|their|theirs|the same|same ones?|above|aforementioned|previous(ly)?|earlier|"
+                        r"the (last|first|second|third) one|each of them|all of them|both of them|the result|the list)\b", re.I)
+_DEMONSTRATIVE = re.compile(rf"\b(that|this|these|those)\s+{_NOUNS}s?\b", re.I)
+_OPENERS = re.compile(r"^(and|but|also|plus|what about|how about|same for|same but|instead|i mean|i meant|no,? i mean|no,? i meant|"
+                      r"actually|rather|only|just)\b", re.I)
+_FRAGMENT = re.compile(r"^(by|for|in|from|with|without|per|excluding|including|except|now|then|ok(ay)?|so)\b", re.I)
+_BY_WHOM = re.compile(r"\b(by whom|to whom|who (bought|purchased|ordered|made|sold|sang|wrote|played) (it|that|them|those|these))\b", re.I)
+_DEFINITE = re.compile(rf"\bthe\s+{_NOUNS}s?\b", re.I)
+# a person or thing named only by a pronoun: "is she from", "her manager", "did it make", "bought it"
+_PRONOUN = re.compile(r"\b(she|he|her|hers|him|his)\b|\b(did|does|do|is|was|has|had|have|make|made|buy|bought|sell|sold|cost|"
+                      r"earn|earned|order|ordered|ship|shipped)\s+it\b|\bit\s+(make|made|sell|sold|cost|earn|earned|get|got|have|has)\b", re.I)
+_SELF_CONTAINED = re.compile(r"\b(most|least|top|bottom|highest|lowest|largest|smallest|biggest|how many|how much|total|average|count|"
+                             r"number of|every|each|all|per)\b|\w+est\b", re.I)
+
+
+def follow_up_signal(message: str) -> str | None:
+    """Why the message must depend on the chat, or None when it might stand on its own (the model then decides)."""
+    low = " ".join(message.strip().lower().split())
+    words = re.findall(r"[a-z0-9']+", low)
+    hit = _BY_WHOM.search(low)
+    if hit:
+        return f"asks '{hit.group(0)}' about the previous answer"
+    hit = _OPENERS.match(low)
+    if hit:
+        return f"starts with '{hit.group(0)}'"
+    hit = _FRAGMENT.match(low)
+    if hit and len(words) <= 5:
+        return f"short fragment starting with '{hit.group(0)}'"
+    hit = _REF_WORDS.search(low) or _DEMONSTRATIVE.search(low)
+    if hit:
+        return f"refers back with '{hit.group(0)}'"
+    hit = _PRONOUN.search(low)
+    if hit:
+        return f"refers back with '{hit.group(0)}'"
+    if len(words) <= 5 and re.search(r"\b(it|its)\b", low):
+        return "short message about 'it'"
+    hit = _DEFINITE.search(low)
+    if hit and len(words) <= 9 and not _SELF_CONTAINED.search(low):
+        return f"names '{hit.group(0)}' without saying which"
+    return None

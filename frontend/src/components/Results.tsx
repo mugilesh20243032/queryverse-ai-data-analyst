@@ -81,8 +81,9 @@ export function FeedbackBar({ a }: { a: Analysis }) {
 
 export function Results({ a, streamingSummary }: { a: Analysis; streamingSummary?: string | null }) {
   if (a.status === "needs_clarification") {
-    return <Card title="This question can't be answered from the dataset"><p className="text-sm">{a.error}</p>
-      <p className="mt-2 text-xs text-muted">Try asking about orders, revenue, products, customers or countries.</p></Card>;
+    const missing = a.error_code === "not_in_data";
+    return <Card title={missing ? "The data doesn't hold this information" : "This question can't be answered from the dataset"}><p className="text-sm">{a.error}</p>
+      <p className="mt-2 text-xs text-muted">{missing ? "Try the closest measure the data has, or ask about something else in it." : "Ask a question about the tables in this dataset."}</p></Card>;
   }
   if (a.status === "rejected_unsafe" || a.status === "failed") {
     const blocked = a.status === "rejected_unsafe";

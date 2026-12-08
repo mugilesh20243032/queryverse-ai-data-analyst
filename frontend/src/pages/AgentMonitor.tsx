@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { cx, errorMessage, ErrorState, StatusBadge, useToast } from "../shared";
 import { AgentTrace } from "../components/AgentTrace";
+import { FollowUpNote } from "../components/FollowUpNote";
 import { Pipeline } from "../components/Pipeline";
 import { ACTIVE, useAgentEvents, useAnalysis, useRecent } from "../hooks/queries";
 import { useEffects } from "../lib/effects";
@@ -87,7 +88,7 @@ function Detail({ id }: { id: string }) {
             <div className="flex items-center gap-2">{running ? <span className="inline-flex items-center gap-1.5 text-xs text-cyan"><StatusDot tone="live" />running</span> : <StatusBadge status={a.status} />}
               <span className="text-xs text-faint">{new Date(a.created_at).toLocaleString()}</span></div>
             <h2 className="mt-2 font-display text-xl font-semibold tracking-tight">{a.question}</h2>
-            {a.standalone_question && a.standalone_question !== a.question && <p className="mt-1 text-sm text-muted">understood as “{a.standalone_question}”</p>}
+            <FollowUpNote a={a} className="mt-1 !text-sm" />
             {a.error && <p className="mt-2 text-sm text-warn">{a.error}</p>}
           </div>
           <div className="flex flex-wrap gap-2">

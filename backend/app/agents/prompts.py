@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from ..services.memory import memory_text
 from ..shared.security import UNTRUSTED_GUARD, wrap_untrusted
 
-PROMPT_VERSION = "analyst-agent-v2"   # v2: generic rules + per-dataset notes (retail notes unchanged)
+PROMPT_VERSION = "analyst-agent-v3"   # v3: chat memory with values, not_in_data, purchase counts (v2: per-dataset notes)
 
 AGENT_SYSTEM = f"""You are a data analyst agent answering a business question about the "{{title}}" PostgreSQL database.
 You work step by step. Each step you return JSON with: thought, action and that action's fields.
@@ -19,12 +20,19 @@ Actions:
 - sample_rows: table. A few raw rows.
 - accept_result: message. Keep the last result although a warning was raised, explaining why it is still right.
 - clarify: message. ONLY if the question is not about this data or asks to change data.
+- not_in_data: message. The question needs information that NO table or column holds (e.g. likes or ratings when there is no
+  such column). Say what is missing and the closest measure the data does have. Never answer with an unrelated column
+  instead (e.g. employees' birth dates when asked for artists' years).
 
 SQL rules:
 - Use only the tables/columns below, always prefixed with "{{schema}}." (e.g. {{schema}}.some_table). Never modify data. No semicolons.
 - Only add filters the question asks for. Name computed columns clearly.
 - "Top N": ORDER BY ... DESC LIMIT N. Join tables using the "references" listed under each table.
 - When unsure of a spelling, use find_value first or filter with ILIKE '%word%'.
+- "Which artist / customer / product / employee ...": return its name or title (join the table that holds it), not only an id.
+- Read the tables the question is about: a question about artists must use the artist data, one about customers the customer data.
+- "Bought / purchased / sold / ordered the most", "most popular": count the purchases (number of sale lines, or SUM of the
+  quantity), not money, unless the question says revenue, amount, spent or sales value.
 
 Notes for this dataset:
 {{notes}}
@@ -34,10 +42,17 @@ query again. Do NOT give up and do NOT claim there is no data: the system itself
 Never repeat a query that already ran.
 {UNTRUSTED_GUARD}"""
 
-FOLLOW_UP_SYSTEM = """You read a chat about a database. Decide whether the NEW message depends on the previous turns
-(it refines, filters, compares, changes the period, asks "what about X", "and for France?", "only 2011", "top 5 instead").
-Return JSON: thought (one sentence), is_follow_up, standalone_question (the new message rewritten as a complete question that
-makes sense without the chat; if it is not a follow-up, repeat the message)."""
+FOLLOW_UP_SYSTEM = """You read a chat about a database. Earlier turns are listed with the values they returned.
+Decide whether the NEW message depends on an earlier turn: it points at earlier results ("these", "them", "by whom?",
+"the customer", "that song"), refines or corrects an earlier question ("top 5 instead", "only 2011", "I mean ..."), or asks
+more about something an earlier answer named. A complete question about a different subject is NOT a follow-up.
+For a follow-up, rewrite it as ONE complete question that makes sense without the chat:
+- Replace every reference with the actual values from the earlier answer (names, titles, ids). Example: after "The Trooper
+  was purchased the most", "by whom?" becomes "Which customers purchased the track 'The Trooper'?".
+- Keep the user's meaning: don't add filters, metrics or limits they didn't ask for.
+- Copy names exactly as they appear in the values, character for character (accents included).
+Return JSON: thought (one sentence), is_follow_up, refers_to_turn (the turn number it depends on, 0 if none),
+standalone_question (the rewritten question; if it is not a follow-up, repeat the message)."""
 
 SUMMARY_SYSTEM = """You explain query results to a business user in plain English.
 Return JSON with: summary (2-3 sentences that answer the question with the actual numbers), key_findings (up to 4 short bullets).
@@ -50,13 +65,14 @@ def _clip(s: str, n: int) -> str:
 
 
 def agent_messages(question: str, catalog_text: str, schema: str, data_facts: str, steps: list[dict[str, Any]],
-                   context: list[dict[str, Any]] | None = None, max_history: int = 8, *, title: str = "", notes: str = "") -> list[dict]:
+                   context: list[dict[str, Any]] | None = None, max_history: int = 8, *, title: str = "", notes: str = "",
+                   focus: int | None = None) -> list[dict]:
     system = AGENT_SYSTEM.replace("{schema}", schema).replace("{title}", title or schema).replace("{notes}", notes or "- (none)")
     msgs = [{"role": "system", "content": f"{system}\n\nSchema:\n{catalog_text}\n\nData facts:\n{data_facts}"}]
     if context:
-        prev = "\n".join(f"- Q: {c['question']}\n  SQL: {c.get('sql') or '(none)'}\n  columns: {c.get('columns')}; {c.get('row_count', 0)} rows"
-                         for c in context)
-        msgs.append({"role": "user", "content": f"Earlier in this chat (modify the latest SQL if the question refines it):\n{prev}"})
+        msgs.append({"role": "user", "content": "Earlier in this chat (the question may refer to these values):\n"
+                                                f"{memory_text(context, focus)}\n"
+                                                "If the question refers to earlier results, filter on those exact values (or their ids)."})
     msgs.append({"role": "user", "content": wrap_untrusted("question", question, 1000)})
     shown = steps[-max_history:]
     if shown:
@@ -70,10 +86,11 @@ def agent_messages(question: str, catalog_text: str, schema: str, data_facts: st
     return msgs
 
 
-def follow_up_messages(message: str, context: list[dict[str, Any]]) -> list[dict]:
-    prev = "\n".join(f"Turn {i + 1}: {c['question']} (answered with columns {c.get('columns')})" for i, c in enumerate(context))
+def follow_up_messages(message: str, context: list[dict[str, Any]], signal: str | None = None) -> list[dict]:
+    note = f"\n\nNote: this message {signal}, so it IS a follow-up of an earlier turn." if signal else ""
     return [{"role": "system", "content": FOLLOW_UP_SYSTEM},
-            {"role": "user", "content": f"Previous turns:\n{prev}\n\nNew message:\n{wrap_untrusted('message', message, 1000)}"}]
+            {"role": "user", "content": f"Earlier turns:\n{memory_text(context, with_sql=False)}\n\n"
+                                        f"New message:\n{wrap_untrusted('message', message, 1000)}{note}"}]
 
 
 def summary_messages(question: str, sql: str, columns: list[str], rows: list[list], truncated: bool, facts: str = "") -> list[dict]:

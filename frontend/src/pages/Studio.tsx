@@ -18,6 +18,7 @@ import { useUi } from "../lib/store";
 import { api } from "../services/api";
 import type { Analysis } from "../types/api";
 import { Btn, Empty, IconBtn, Segmented } from "../ui/kit";
+import { FollowUpNote } from "../components/FollowUpNote";
 
 const SUGGESTED = [
   "Which 10 products generated the most revenue?",
@@ -107,7 +108,7 @@ function TurnItem({ a, selected, onSelect }: { a: Analysis; selected: boolean; o
           <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-violet text-[10px] font-bold text-accent-ink">Q</span>
           <p className="min-w-0 flex-1 text-sm leading-snug text-ink">{a.question}</p>
         </div>
-        {a.standalone_question && a.standalone_question !== a.question && <p className="mt-1.5 pl-7 text-2xs text-faint">understood as “{a.standalone_question}”</p>}
+        <FollowUpNote a={a} className="mt-1.5 pl-7" />
         <div className="mt-2 flex items-center gap-2 pl-7">
           {running ? <span className="inline-flex items-center gap-1.5 text-2xs text-cyan"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan" />working…</span> : <StatusBadge status={a.status} />}
           {!running && a.total_ms !== null && <span className="text-2xs tabular-nums text-faint">{(a.total_ms / 1000).toFixed(1)} s</span>}
@@ -266,7 +267,7 @@ function Insight({ a, live, tab, setTab }: { a: Analysis | undefined; live: Live
               ) : (
                 <div role="alert" className={cx("rounded-xl border p-3 text-sm", a.status === "rejected_unsafe" ? "border-danger/30 bg-danger/10" : "border-warn/30 bg-warn/10")}>
                   <p className={cx("font-medium", a.status === "rejected_unsafe" ? "text-danger" : "text-warn")}>
-                    {a.status === "rejected_unsafe" ? "Blocked before reaching the database" : a.status === "needs_clarification" ? "This question can't be answered from the dataset" : "No confirmed answer"}
+                    {a.status === "rejected_unsafe" ? "Blocked before reaching the database" : a.status === "needs_clarification" ? (a.error_code === "not_in_data" ? "The data doesn't hold this information" : "This question can't be answered from the dataset") : "No confirmed answer"}
                   </p>
                   <p className="mt-1 text-muted">{a.error}</p>
                 </div>
