@@ -1,0 +1,10 @@
+{"id": "a01", "level": "easy", "question": "How many flights are there?", "gold": "SELECT COUNT(*) FROM bookings.flights"}
+{"id": "a02", "level": "easy", "question": "How many flights were cancelled?", "gold": "SELECT COUNT(*) FROM bookings.flights WHERE status = 'Cancelled'"}
+{"id": "a03", "level": "easy", "question": "How many bookings were made?", "gold": "SELECT COUNT(*) FROM bookings.bookings"}
+{"id": "a04", "level": "medium", "question": "Which 3 airports have the most departing flights? Give the airport codes.", "gold": "SELECT departure_airport FROM bookings.flights GROUP BY departure_airport ORDER BY COUNT(*) DESC LIMIT 3", "match": "first_col_ordered"}
+{"id": "a05", "level": "medium", "question": "What is the total ticket revenue for each fare class?", "gold": "SELECT fare_conditions, SUM(amount) FROM bookings.ticket_flights GROUP BY fare_conditions"}
+{"id": "a06", "level": "medium", "question": "Which aircraft model operates the most flights?", "gold": "SELECT a.model FROM bookings.flights f JOIN bookings.aircrafts a ON a.aircraft_code = f.aircraft_code GROUP BY a.model ORDER BY COUNT(*) DESC LIMIT 1", "match": "first_col_ordered"}
+{"id": "a07", "level": "easy", "question": "How many tickets were sold in total?", "gold": "SELECT COUNT(*) FROM bookings.tickets"}
+{"id": "a08", "level": "medium", "question": "What is the average total amount of a booking?", "gold": "SELECT AVG(total_amount) FROM bookings.bookings", "match": "scalar_round1"}
+{"id": "a09", "level": "hard", "question": "How many flights departed from airports in Moscow?", "gold": "SELECT COUNT(*) FROM bookings.flights f JOIN bookings.airports a ON a.airport_code = f.departure_airport WHERE a.city = 'Moscow'"}
+{"id": "a10", "level": "hard", "question": "Which city has the most airports?", "gold": "SELECT city FROM bookings.airports GROUP BY city ORDER BY COUNT(*) DESC LIMIT 1", "match": "first_col_ordered"}

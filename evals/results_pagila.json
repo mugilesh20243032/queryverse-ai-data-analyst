@@ -1,0 +1,286 @@
+{
+  "meta": {
+    "date": "2026-11-29 16:14 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "pagila"
+  },
+  "metrics": {
+    "questions": 10,
+    "execution_accuracy_pct": 80.0,
+    "ex_without_repair_pct": 50.0,
+    "repair_uplift_pts": 30.0,
+    "by_level": {
+      "easy": "3/4",
+      "medium": "2/3",
+      "hard": "3/3"
+    },
+    "valid_sql_rate_pct": 100.0,
+    "status_counts": {
+      "completed": 10
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 7.9350000000000005,
+    "latency_s_p95": 14.33,
+    "tokens_mean": 4188,
+    "steps_mean": 1.6
+  },
+  "rows": [
+    {
+      "id": "p01",
+      "level": "easy",
+      "question": "How many films are there?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.69,
+      "sql": "SELECT COUNT(*) FROM pagila.film LIMIT 500",
+      "error_code": null,
+      "tokens": 2500,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          1000
+        ]
+      ]
+    },
+    {
+      "id": "p02",
+      "level": "easy",
+      "question": "How many customers are there?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.66,
+      "sql": "SELECT COUNT(*) FROM pagila.customer LIMIT 500",
+      "error_code": null,
+      "tokens": 2488,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          999
+        ]
+      ]
+    },
+    {
+      "id": "p03",
+      "level": "easy",
+      "question": "How many rentals were made in total?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 6.67,
+      "sql": "SELECT SUM(rental_id) AS total_rentals FROM pagila.rental LIMIT 500",
+      "error_code": null,
+      "tokens": 2571,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          2620549779
+        ]
+      ]
+    },
+    {
+      "id": "p04",
+      "level": "medium",
+      "question": "What are the 4 most rented films?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 11.79,
+      "sql": "SELECT title FROM pagila.film WHERE film_id IN (SELECT film_id FROM pagila.rental GROUP BY film_id ORDER BY COUNT(*) DESC LIMIT 4) LIMIT 500",
+      "error_code": null,
+      "tokens": 7544,
+      "kind": null,
+      "steps": 3,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "JERICHO MULAN"
+        ],
+        [
+          "FEVER EMPIRE"
+        ],
+        [
+          "GANGS PRIDE"
+        ]
+      ]
+    },
+    {
+      "id": "p05",
+      "level": "easy",
+      "question": "What is the total revenue from all payments?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.69,
+      "sql": "SELECT SUM(payment.amount) AS total_revenue FROM pagila.payment LIMIT 500",
+      "error_code": null,
+      "tokens": 2553,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          170962.39
+        ]
+      ]
+    },
+    {
+      "id": "p06",
+      "level": "hard",
+      "question": "Rank the film categories by revenue.",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 14.33,
+      "sql": "SELECT category, total_sales FROM pagila.sales_by_film_category ORDER BY total_sales DESC LIMIT 500",
+      "error_code": null,
+      "tokens": 8574,
+      "kind": null,
+      "steps": 3,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Action",
+          26505.44
+        ],
+        [
+          "Animation",
+          26460.31
+        ],
+        [
+          "Children",
+          26399.88
+        ]
+      ]
+    },
+    {
+      "id": "p07",
+      "level": "medium",
+      "question": "Which actor appears in the most films? Give the last name.",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.22,
+      "sql": "WITH film_actor_count AS (SELECT actor_id, COUNT(*) AS film_count FROM pagila.film_actor GROUP BY actor_id ORDER BY film_count DESC LIMIT 1) SELECT last_name FROM pagila.actor WHERE actor_id = (SELECT actor_id FROM film_actor_count) LIMIT 500",
+      "error_code": null,
+      "tokens": 2647,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "DEGENERES"
+        ]
+      ]
+    },
+    {
+      "id": "p08",
+      "level": "medium",
+      "question": "How many customers does each store have?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.66,
+      "sql": "SELECT s.store_id, COUNT(c.customer_id) AS customer_count FROM pagila.store AS s JOIN pagila.customer AS c ON s.store_id = c.store_id GROUP BY s.store_id LIMIT 500",
+      "error_code": null,
+      "tokens": 2635,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          2,
+          473
+        ],
+        [
+          1,
+          526
+        ]
+      ]
+    },
+    {
+      "id": "p09",
+      "level": "hard",
+      "question": "Which country has the most customers?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 9.18,
+      "sql": "SELECT c.country, COUNT(*) AS customer_count FROM pagila.customer_list AS c GROUP BY c.country ORDER BY customer_count DESC LIMIT 1",
+      "error_code": null,
+      "tokens": 5241,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Mexico",
+          430
+        ]
+      ]
+    },
+    {
+      "id": "p10",
+      "level": "hard",
+      "question": "How many films are in the Sports category?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 9.18,
+      "sql": "SELECT COUNT(*) FROM pagila.film_list WHERE category = 'Sports' LIMIT 500",
+      "error_code": null,
+      "tokens": 5125,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          145
+        ]
+      ]
+    }
+  ]
+}

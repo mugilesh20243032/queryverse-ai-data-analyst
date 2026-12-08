@@ -1,0 +1,361 @@
+{
+  "meta": {
+    "date": "2026-11-30 14:08 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_formula_1"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 33.3,
+    "ex_without_repair_pct": 16.7,
+    "repair_uplift_pts": 16.7,
+    "by_level": {
+      "medium": "1/2",
+      "easy": "3/10"
+    },
+    "valid_sql_rate_pct": 91.7,
+    "status_counts": {
+      "completed": 11,
+      "failed": 1
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 15.25,
+    "latency_s_p95": 49.55,
+    "tokens_mean": 6200,
+    "steps_mean": 2
+  },
+  "rows": [
+    {
+      "id": "b846",
+      "level": "medium",
+      "question": "Please list the reference names of the drivers who are eliminated in the first period in race number 20. (Hint: driver reference name refers to driverRef; first qualifying period refers to q1; drivers who are eliminated in the first qualifying period refers to 5 drivers with MAX(q1); race number refers to raceId;)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 24.61,
+      "sql": "WITH qualifying_drivers AS (SELECT q1, driver_id FROM bird_formula_1.qualifying WHERE race_id = 20) SELECT driver_ref FROM bird_formula_1.drivers JOIN qualifying_drivers ON bird_formula_1.drivers.driver_id = qualifying_drivers.driver_id ORDER BY q1 DESC LIMIT 5",
+      "error_code": null,
+      "tokens": 5911,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "sato"
+        ],
+        [
+          "davidson"
+        ],
+        [
+          "vettel"
+        ]
+      ]
+    },
+    {
+      "id": "b847",
+      "level": "easy",
+      "question": "What is the surname of the driver with the best lap time in race number 19 in the second qualifying period? (Hint: race number refers to raceId; second qualifying period refers to q2; best lap time refers to MIN(q2);)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 20.4,
+      "sql": "WITH qualifying_with_driver AS (SELECT q2, d.surname FROM bird_formula_1.qualifying AS q JOIN bird_formula_1.drivers AS d ON q.driver_id = d.driver_id WHERE q.race_id = 19 AND q.q2 IS NOT NULL) SELECT surname FROM qualifying_with_driver ORDER BY q2 ASC LIMIT 1",
+      "error_code": null,
+      "tokens": 3138,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "R\u00e4ikk\u00f6nen"
+        ]
+      ]
+    },
+    {
+      "id": "b848",
+      "level": "easy",
+      "question": "Please list the year during which the race is held on circuits in Shanghai. (Hint: Shanghai is a name of location;)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 15.29,
+      "sql": "SELECT DISTINCT T2.year FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.location ILIKE '%shanghai%' LIMIT 500",
+      "error_code": null,
+      "tokens": 3053,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          2004
+        ],
+        [
+          2005
+        ],
+        [
+          2006
+        ]
+      ]
+    },
+    {
+      "id": "b849",
+      "level": "easy",
+      "question": "Where can the introduction of the races held on Circuit de Barcelona-Catalunya be found? (Hint: introduction of races refers to url; Circuit de Barcelona-Catalunya is a name of circuit;)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 14.76,
+      "sql": "SELECT url FROM bird_formula_1.circuits WHERE name = 'Circuit de Barcelona-Catalunya' LIMIT 500",
+      "error_code": null,
+      "tokens": 2957,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "http://en.wikipedia.org/wiki/Circuit_de_Barcelona-Catalunya"
+        ]
+      ]
+    },
+    {
+      "id": "b850",
+      "level": "easy",
+      "question": "Please give the name of the race held on the circuits in Germany. (Hint: Germany is a name of country;)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 14.72,
+      "sql": "SELECT r.name FROM bird_formula_1.circuits AS c JOIN bird_formula_1.races AS r ON c.circuit_id = r.circuit_id WHERE c.country = 'Germany' LIMIT 500",
+      "error_code": null,
+      "tokens": 3033,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "German Grand Prix"
+        ],
+        [
+          "German Grand Prix"
+        ],
+        [
+          "European Grand Prix"
+        ]
+      ]
+    },
+    {
+      "id": "b851",
+      "level": "easy",
+      "question": "Please list the positions of the circuits built by the constructor Renault. (Hint: Renault is a name of constructor;)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 4,
+      "latency_s": 42.21,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 18536,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b852",
+      "level": "medium",
+      "question": "How many races in the year 2010 are held on grand prixs outside Asia and Europe?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 49.55,
+      "sql": "SELECT COUNT(race_id) FROM bird_formula_1.races WHERE year = 2010 AND circuit_id IN (SELECT circuit_id FROM bird_formula_1.circuits WHERE NOT country IN ('Asia', 'Europe')) LIMIT 500",
+      "error_code": null,
+      "tokens": 19051,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          18
+        ]
+      ]
+    },
+    {
+      "id": "b853",
+      "level": "easy",
+      "question": "Please give the names of the races held on the circuits in Spain. (Hint: Spain is a name of country;)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 17.44,
+      "sql": "SELECT DISTINCT T2.name FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.country = 'Spain' LIMIT 500",
+      "error_code": null,
+      "tokens": 5612,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "European Grand Prix"
+        ],
+        [
+          "Spanish Grand Prix"
+        ]
+      ]
+    },
+    {
+      "id": "b854",
+      "level": "easy",
+      "question": "What is the coordinates location of the circuits for Australian grand prix? (Hint: coordinate position/location refers to lat, lng; circuits for Australian grand prix refers to races.name = 'Australian Grand Prix')",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 15.21,
+      "sql": "SELECT T1.lat, T1.lng FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T2.name = 'Australian Grand Prix' LIMIT 500",
+      "error_code": null,
+      "tokens": 3211,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          -34.9272,
+          138.617
+        ],
+        [
+          -34.9272,
+          138.617
+        ],
+        [
+          -34.9272,
+          138.617
+        ]
+      ]
+    },
+    {
+      "id": "b855",
+      "level": "easy",
+      "question": "Where can I find the information about the races held on Sepang International Circuit? (Hint: information about races refers to url;)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 14.52,
+      "sql": "SELECT url FROM bird_formula_1.races WHERE circuit_id = (SELECT circuit_id FROM bird_formula_1.circuits WHERE name = 'Sepang International Circuit') LIMIT 500",
+      "error_code": null,
+      "tokens": 3373,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "http://en.wikipedia.org/wiki/2009_Malaysian_Grand_Prix"
+        ],
+        [
+          "http://en.wikipedia.org/wiki/2008_Malaysian_Grand_Prix"
+        ],
+        [
+          "http://en.wikipedia.org/wiki/2007_Malaysian_Grand_Prix"
+        ]
+      ]
+    },
+    {
+      "id": "b856",
+      "level": "easy",
+      "question": "Please list the time of the races held on Sepang International Circuit.",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 14.55,
+      "sql": "SELECT T2.date, T2.time FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.name = 'Sepang International Circuit' LIMIT 500",
+      "error_code": null,
+      "tokens": 3354,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "2009-04-05",
+          "09:00:00"
+        ],
+        [
+          "2008-03-23",
+          "07:00:00"
+        ],
+        [
+          "2007-04-08",
+          "07:00:00"
+        ]
+      ]
+    },
+    {
+      "id": "b857",
+      "level": "easy",
+      "question": "Give the coordinate position for Abu Dhabi Grand Prix. (Hint: coordinate position/location refers to lat, lng; Abu Dhabi Grand Prix refers to races.name = 'Abu Dhabi Grand Prix')",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 11.89,
+      "sql": "SELECT T1.lat, T1.lng FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T2.name = 'Abu Dhabi Grand Prix' LIMIT 500",
+      "error_code": null,
+      "tokens": 3174,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          24.4672,
+          54.6031
+        ],
+        [
+          24.4672,
+          54.6031
+        ],
+        [
+          24.4672,
+          54.6031
+        ]
+      ]
+    }
+  ]
+}

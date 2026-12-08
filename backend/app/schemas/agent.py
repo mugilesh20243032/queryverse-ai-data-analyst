@@ -1,0 +1,32 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+# The order of fields matters: the model generates `thought` FIRST, so the UI can stream the reasoning before the action.
+ACTIONS = ("run_query", "find_value", "distinct_values", "column_profile", "describe_table", "sample_rows", "accept_result", "clarify")
+
+
+class AgentStep(BaseModel):
+    thought: str = Field(max_length=800, description="What you know so far and why the next action is the right one")
+    action: Literal["run_query", "find_value", "distinct_values", "column_profile", "describe_table", "sample_rows",
+                    "accept_result", "clarify"]
+    table: str = Field(default="", max_length=80, description="Table/view for inspection tools, e.g. sales")
+    column: str = Field(default="", max_length=80, description="Column for distinct_values / column_profile / find_value")
+    value: str = Field(default="", max_length=200, description="Value to search for with find_value")
+    sql: str = Field(default="", max_length=4000, description="run_query: one PostgreSQL SELECT")
+    assumptions: list[str] = Field(default_factory=list, max_length=6)
+    explanation: str = Field(default="", max_length=600, description="run_query: what the query computes, 1-2 sentences")
+    message: str = Field(default="", max_length=300, description="clarify: the question for the user; accept_result: why the warning is fine")
+
+
+class FollowUp(BaseModel):
+    thought: str = Field(max_length=500)
+    is_follow_up: bool = Field(description="True if the new message depends on the previous answer (refines, filters, compares, 'what about X')")
+    standalone_question: str = Field(max_length=600, description="The new message rewritten as a complete question on its own")
+
+
+class ResultSummary(BaseModel):
+    summary: str = Field(max_length=600)
+    key_findings: list[str] = Field(default_factory=list, max_length=4)

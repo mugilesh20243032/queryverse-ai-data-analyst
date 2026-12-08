@@ -1,0 +1,312 @@
+{
+  "meta": {
+    "date": "2026-11-30 14:02 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_california_schools"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 8.3,
+    "ex_without_repair_pct": 8.3,
+    "repair_uplift_pts": 0.0,
+    "by_level": {
+      "easy": "1/10",
+      "medium": "0/2"
+    },
+    "valid_sql_rate_pct": 58.3,
+    "status_counts": {
+      "rejected_unsafe": 1,
+      "completed": 7,
+      "failed": 4
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 19.48,
+    "latency_s_p95": 39.86,
+    "tokens_mean": 10263,
+    "steps_mean": 3.58
+  },
+  "rows": [
+    {
+      "id": "b0",
+      "level": "easy",
+      "question": "What is the highest eligible free rate for K-12 students in the schools in Alameda County? (Hint: Eligible free rate for K-12 = free_meal_count_k_12 / enrollment_k_12)",
+      "status": "rejected_unsafe",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 16.95,
+      "sql": null,
+      "error_code": "not_read_only",
+      "tokens": 8548,
+      "kind": null,
+      "steps": 3,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b1",
+      "level": "medium",
+      "question": "Please list the lowest three eligible free rates for students aged 5-17 in continuation schools. (Hint: Eligible free rates for students aged 5-17 = free_meal_count_ages_5_17 / enrollment_ages_5_17)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 27.16,
+      "sql": "SELECT f.school_name FROM bird_california_schools.frpm AS f JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode LIMIT 500",
+      "error_code": null,
+      "tokens": 11545,
+      "kind": null,
+      "steps": 4,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "FAME Public Charter"
+        ],
+        [
+          "Envision Academy for Arts & Technology"
+        ],
+        [
+          "Aspire California College Preparatory Academy"
+        ]
+      ]
+    },
+    {
+      "id": "b2",
+      "level": "easy",
+      "question": "Please list the zip code of all the charter schools in Fresno County Office of Education. (Hint: Charter schools refers to charter_school_y_n = 1 in the table fprm)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 24.57,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 14970,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": "inconclusive",
+      "rows_head": []
+    },
+    {
+      "id": "b3",
+      "level": "easy",
+      "question": "What is the unabbreviated mailing street address of the school with the highest FRPM count for K-12 students?",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 39.86,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 19587,
+      "kind": null,
+      "steps": 8,
+      "inspections": 2,
+      "first_query_empty": true,
+      "verdict": "culprit_found",
+      "rows_head": []
+    },
+    {
+      "id": "b4",
+      "level": "medium",
+      "question": "Please list the phone numbers of the direct charter-funded schools that are opened after 2000/1/1. (Hint: Charter schools refers to charter_school_y_n = 1 in the frpm)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 11.78,
+      "sql": "WITH filtered_schools AS (SELECT s.cdscode, s.phone FROM bird_california_schools.frpm AS f INNER JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode WHERE f.charter_school_y_n = 1 AND s.open_date > '2000-01-01') SELECT phone FROM filtered_schools LIMIT 500",
+      "error_code": null,
+      "tokens": 4815,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          null
+        ],
+        [
+          "(510) 596-8901"
+        ],
+        [
+          null
+        ]
+      ]
+    },
+    {
+      "id": "b5",
+      "level": "easy",
+      "question": "How many schools with an average score in Math greater than 400 in the SAT test are exclusively virtual? (Hint: Exclusively virtual refers to Virtual = 'F')",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.21,
+      "sql": "WITH virtual_schools AS (SELECT s.cdscode FROM bird_california_schools.schools AS s WHERE s.virtual = 'F'), math_scores AS (SELECT s.cds, AVG(s.avg_scr_math) AS avg_math_score FROM bird_california_schools.satscores AS s GROUP BY s.cds) SELECT COUNT(vs.cdscode) FROM virtual_schools AS vs JOIN math_scores AS ms ON vs.cdscode = ms.cds WHERE ms.avg_math_score > 400 LIMIT 500",
+      "error_code": null,
+      "tokens": 4476,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          4
+        ]
+      ]
+    },
+    {
+      "id": "b6",
+      "level": "easy",
+      "question": "Among the schools with the SAT test takers of over 500, please list the schools that are magnet schools or offer a magnet program. (Hint: Magnet schools or offer a magnet program means that Magnet = 1)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 24.59,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 15023,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": "inconclusive",
+      "rows_head": []
+    },
+    {
+      "id": "b7",
+      "level": "easy",
+      "question": "What is the phone number of the school that has the highest number of test takers with an SAT score of over 1500?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 9.24,
+      "sql": "WITH test_takers AS (SELECT s.cds, COUNT(*) AS num_test_takers FROM bird_california_schools.satscores AS s JOIN bird_california_schools.schools AS sc ON s.cds = sc.cdscode WHERE s.avg_scr_read > 1500 OR s.avg_scr_math > 1500 OR s.avg_scr_write > 1500 GROUP BY s.cds) SELECT sc.phone FROM bird_california_schools.schools AS sc JOIN test_takers AS tt ON sc.cdscode = tt.cds ORDER BY tt.num_test_takers DESC LIMIT 1",
+      "error_code": null,
+      "tokens": 4190,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": true,
+      "verdict": "confirmed_absent",
+      "rows_head": []
+    },
+    {
+      "id": "b8",
+      "level": "easy",
+      "question": "What is the number of SAT test takers of the schools with the highest FRPM count for K-12 students?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 11.81,
+      "sql": "WITH frpm_k12 AS (SELECT school_name, SUM(frpm_count_k_12) AS total_frpm FROM bird_california_schools.frpm GROUP BY school_name ORDER BY total_frpm DESC LIMIT 1), sat_test_takers AS (SELECT sname FROM bird_california_schools.satscores WHERE cds IN (SELECT cds FROM frpm_k12)) SELECT COUNT(*) FROM sat_test_takers LIMIT 500",
+      "error_code": null,
+      "tokens": 4440,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          2269
+        ]
+      ]
+    },
+    {
+      "id": "b9",
+      "level": "easy",
+      "question": "Among the schools with the average score in Math over 560 in the SAT test, how many schools are directly charter-funded?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 22.0,
+      "sql": "SELECT DISTINCT cdscode FROM bird_california_schools.schools LIMIT 500",
+      "error_code": null,
+      "tokens": 11494,
+      "kind": null,
+      "steps": 4,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          1100170000000
+        ],
+        [
+          1100170109835
+        ],
+        [
+          1100170112607
+        ]
+      ]
+    },
+    {
+      "id": "b10",
+      "level": "easy",
+      "question": "For the school with the highest average score in Reading in the SAT test, what is its FRPM count for students aged 5-17?",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 4,
+      "latency_s": 27.11,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 15034,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": "inconclusive",
+      "rows_head": []
+    },
+    {
+      "id": "b11",
+      "level": "easy",
+      "question": "Please list the codes of the schools with a total enrollment of over 500. (Hint: Total enrollment can be represented by enrollment_k_12 + enrollment_ages_5_17)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 14.35,
+      "sql": "SELECT s.cdscode FROM bird_california_schools.schools AS s JOIN bird_california_schools.frpm AS f ON s.cdscode = f.cdscode WHERE f.enrollment_k_12 + f.enrollment_ages_5_17 > 500 LIMIT 500",
+      "error_code": null,
+      "tokens": 9037,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          1100170109835
+        ],
+        [
+          1100170112607
+        ],
+        [
+          1100170124172
+        ]
+      ]
+    }
+  ]
+}

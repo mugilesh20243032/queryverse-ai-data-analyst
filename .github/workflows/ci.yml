@@ -1,0 +1,63 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    defaults: { run: { working-directory: backend } }
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://analyst_app:analyst-dev@localhost:5432/analyst_test
+      TEST_READONLY_DATABASE_URL: postgresql://analyst_ro:analyst-ro-dev@localhost:5432/analyst_test
+      DATASETS_DIR: ${{ github.workspace }}/datasets
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create roles exactly as the shared infra does (app owner + SELECT-only executor)
+        env: { PGPASSWORD: postgres }
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE analyst_app LOGIN PASSWORD 'analyst-dev';
+          CREATE DATABASE analyst_test OWNER analyst_app;
+          CREATE ROLE analyst_ro LOGIN PASSWORD 'analyst-ro-dev' NOINHERIT;
+          ALTER ROLE analyst_ro SET default_transaction_read_only = on;
+          ALTER ROLE analyst_ro SET statement_timeout = '5s';
+          SQL
+          psql -h localhost -U postgres -d analyst_test -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT CONNECT ON DATABASE analyst_test TO analyst_ro;
+          CREATE SCHEMA retail AUTHORIZATION analyst_app;
+          REVOKE ALL ON SCHEMA public FROM PUBLIC;
+          ALTER SCHEMA public OWNER TO analyst_app;
+          GRANT USAGE ON SCHEMA retail TO analyst_ro;
+          ALTER DEFAULT PRIVILEGES FOR ROLE analyst_app IN SCHEMA retail GRANT SELECT ON TABLES TO analyst_ro;
+          SQL
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.12" }
+      - run: uv sync --frozen --group dev
+      - run: uv run ruff check .
+      - run: uv run mypy app
+      - run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t data-analyst-api:ci .
+      - run: docker build -t data-analyst-web:ci frontend

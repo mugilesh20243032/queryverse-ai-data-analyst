@@ -1,0 +1,355 @@
+{
+  "meta": {
+    "date": "2026-11-30 13:56 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_thrombosis_prediction"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 41.7,
+    "ex_without_repair_pct": 33.3,
+    "repair_uplift_pts": 8.3,
+    "by_level": {
+      "medium": "3/7",
+      "easy": "2/5"
+    },
+    "valid_sql_rate_pct": 91.7,
+    "status_counts": {
+      "failed": 1,
+      "completed": 11
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 9.25,
+    "latency_s_p95": 22.01,
+    "tokens_mean": 7246,
+    "steps_mean": 2.42
+  },
+  "rows": [
+    {
+      "id": "b1149",
+      "level": "medium",
+      "question": "Are there more in-patient or outpatient who were male? What is the deviation in percentage? (Hint: male refers to SEX = 'M'; in-patient refers to Admission = '+'; outpatient refers to Admission = '-'; percentage = DIVIDE(COUNT(ID) where SEX = 'M' and Admission = '+', COUNT(ID) where SEX\u00a0 = 'M' and Admission = '-'))",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 22.01,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 20632,
+      "kind": null,
+      "steps": 7,
+      "inspections": 1,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b1150",
+      "level": "medium",
+      "question": "What is the percentage of female patient were born after 1930? (Hint: female refers to Sex = 'F'; patient who were born after 1930 refers to year(Birthday) > '1930'; calculation = DIVIDE(COUNT(ID) where year(Birthday) > '1930' and SEX = 'F'), (COUNT(ID) where SEX = 'F'))",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 14.35,
+      "sql": "SELECT CAST(COUNT(CASE WHEN sex = 'F' AND EXTRACT(YEAR FROM birthday) > 1930 THEN id ELSE NULL END) AS REAL) * 100 / COUNT(id) FROM bird_thrombosis_prediction.patient LIMIT 500",
+      "error_code": null,
+      "tokens": 11569,
+      "kind": null,
+      "steps": 4,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          77.7059773828756
+        ]
+      ]
+    },
+    {
+      "id": "b1151",
+      "level": "medium",
+      "question": "For patient born between Year 1930 to 1940, how many percent of them were inpatient? (Hint: patient born between Year 1930 to 1940 refers to year(Birthday) BETWEEN '1930-01-01' AND '1940-12-31'; inpatient refers to Admission = '+')",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 19.46,
+      "sql": "SELECT COUNT(*) * 100 / (SELECT COUNT(*) FROM bird_thrombosis_prediction.patient) AS percent_inpatient FROM bird_thrombosis_prediction.patient WHERE birthday BETWEEN '1930-01-01' AND '1940-12-31' AND admission = '+' LIMIT 500",
+      "error_code": null,
+      "tokens": 15230,
+      "kind": null,
+      "steps": 5,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          4
+        ]
+      ]
+    },
+    {
+      "id": "b1152",
+      "level": "medium",
+      "question": "What is the ratio of outpatient to inpatient followed up treatment among all the 'SLE' diagnosed patient? (Hint: 'SLE' diagnosed patient means Diagnosis = 'SLE'; inpatient refers to Admission = '+'; outpatient refers to Admission = '-'; calculation =  DIVIDE(COUNT(ID) where Diagnosis = 'SLE' and Admission = '+', COUNT(ID) where Diagnosis = 'SLE' and Admission = '-'))",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.22,
+      "sql": "WITH inpatient AS (SELECT COUNT(id) AS inpatient_count FROM bird_thrombosis_prediction.patient WHERE diagnosis = 'SLE' AND admission = '+'), outpatient AS (SELECT COUNT(id) AS outpatient_count FROM bird_thrombosis_prediction.patient WHERE diagnosis = 'SLE' AND admission = '-') SELECT CAST(inpatient_count AS REAL) / outpatient_count AS ratio FROM inpatient, outpatient LIMIT 500",
+      "error_code": null,
+      "tokens": 3141,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          1.3095238095238095
+        ]
+      ]
+    },
+    {
+      "id": "b1153",
+      "level": "easy",
+      "question": "What is the disease patient '30609' diagnosed with. List all the date of laboratory tests done for this patient. (Hint: '30609' is the Patient ID; disease means Diagnosis)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.25,
+      "sql": "SELECT diagnosis, date FROM bird_thrombosis_prediction.laboratory AS T1 INNER JOIN bird_thrombosis_prediction.patient AS T2 ON T1.id = T2.id WHERE T2.id = 30609 LIMIT 500",
+      "error_code": null,
+      "tokens": 3338,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "SLE, MCTD",
+          "1984-07-12"
+        ],
+        [
+          "SLE, MCTD",
+          "1984-08-02"
+        ],
+        [
+          "SLE, MCTD",
+          "1984-09-03"
+        ]
+      ]
+    },
+    {
+      "id": "b1154",
+      "level": "easy",
+      "question": "State the sex and birthday of patient ID '163109'. When was the examination taken and what symptom does the patient had. (Hint: When was the examination taken refers to examination_date)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 9.2,
+      "sql": "SELECT patient.sex, patient.birthday, examination.examination_date, examination.symptoms FROM bird_thrombosis_prediction.patient INNER JOIN bird_thrombosis_prediction.examination ON patient.id = examination.id WHERE patient.id = '163109' LIMIT 500",
+      "error_code": null,
+      "tokens": 5598,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "F",
+          "1950-10-16",
+          "1997-07-01",
+          "CNS lupus"
+        ]
+      ]
+    },
+    {
+      "id": "b1155",
+      "level": "easy",
+      "question": "List the patient ID, sex and birthday of patient with LDH beyond normal range. (Hint: LDH beyond normal range refers to LDH > '500';)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 9.25,
+      "sql": "SELECT patient.id, patient.sex, patient.birthday FROM bird_thrombosis_prediction.patient INNER JOIN bird_thrombosis_prediction.laboratory ON patient.id = laboratory.id WHERE laboratory.ldh > 500 LIMIT 500",
+      "error_code": null,
+      "tokens": 3452,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          27654,
+          "F",
+          "1936-03-25"
+        ],
+        [
+          27654,
+          "F",
+          "1936-03-25"
+        ],
+        [
+          27654,
+          "F",
+          "1936-03-25"
+        ]
+      ]
+    },
+    {
+      "id": "b1157",
+      "level": "easy",
+      "question": "For patients with severe degree of thrombosis, list their ID, sex and disease the patient is diagnosed with. (Hint: severe degree of thrombosis refers to thrombosis = 2; disease refers to diagnosis;)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 11.82,
+      "sql": "WITH severe_thrombosis AS (SELECT id, diagnosis FROM bird_thrombosis_prediction.examination WHERE thrombosis = 2), patient_info AS (SELECT id, sex, diagnosis FROM bird_thrombosis_prediction.patient) SELECT t1.id, t2.sex, t1.diagnosis FROM severe_thrombosis AS t1 INNER JOIN patient_info AS t2 ON t1.id = t2.id LIMIT 500",
+      "error_code": null,
+      "tokens": 5976,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          163109,
+          "F",
+          null
+        ],
+        [
+          2803470,
+          "F",
+          "SLE+Psy"
+        ],
+        [
+          4395720,
+          "F",
+          "SLE"
+        ]
+      ]
+    },
+    {
+      "id": "b1158",
+      "level": "medium",
+      "question": "List all patients who were born in 1937 whose total cholesterol was beyond the normal range. (Hint: who were born in 1937 refers to year(birthday) = '1937'; total cholesterol was beyond the normal range refers to t_cho > = '250')",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.18,
+      "sql": "WITH patient_info AS (SELECT p.id, p.birthday, l.t_cho FROM bird_thrombosis_prediction.patient AS p INNER JOIN bird_thrombosis_prediction.laboratory AS l ON p.id = l.id WHERE EXTRACT(YEAR FROM p.birthday) = 1937 AND l.t_cho >= 250) SELECT DISTINCT id FROM patient_info LIMIT 500",
+      "error_code": null,
+      "tokens": 3078,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          1078741
+        ]
+      ]
+    },
+    {
+      "id": "b1159",
+      "level": "easy",
+      "question": "For patient with albumin level lower than 3.5, list their ID, sex and diagnosis. (Hint: albumin level lower than 3.5 refers to ALB < 3.5;)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 9.2,
+      "sql": "SELECT p.id, p.sex, p.diagnosis FROM bird_thrombosis_prediction.patient AS p JOIN bird_thrombosis_prediction.laboratory AS l ON p.id = l.id WHERE l.alb < 3.5 LIMIT 500",
+      "error_code": null,
+      "tokens": 5922,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          27654,
+          "F",
+          "RA, SLE susp"
+        ],
+        [
+          27654,
+          "F",
+          "RA, SLE susp"
+        ],
+        [
+          27654,
+          "F",
+          "RA, SLE susp"
+        ]
+      ]
+    },
+    {
+      "id": "b1160",
+      "level": "medium",
+      "question": "What is the percentage of female patient had total protein not within the normal range? (Hint: female refers to sex = 'F'; total protein not within the normal range refers to TP < '6.0' or TP > '8.5'; calculation = DIVIDE((ID where sex = 'F' and TP < '6.0' or TP > '8.5'), COUNT(ID)) * 100)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 11.79,
+      "sql": "WITH female_patients AS (SELECT p.id FROM bird_thrombosis_prediction.patient AS p JOIN bird_thrombosis_prediction.laboratory AS l ON p.id = l.id WHERE p.sex = 'F'), abnormal_tp_patients AS (SELECT p.id FROM bird_thrombosis_prediction.patient AS p JOIN bird_thrombosis_prediction.laboratory AS l ON p.id = l.id WHERE p.sex = 'F' AND (l.tp < 6.0 OR l.tp > 8.5)) SELECT CAST(COUNT(abnormal_tp_patients.id) AS REAL) * 100 / COUNT(female_patients.id) AS percentage FROM female_patients JOIN abnormal_tp_patients ON female_patients.id = abnormal_tp_patients.id LIMIT 500",
+      "error_code": null,
+      "tokens": 6041,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          100.0
+        ]
+      ]
+    },
+    {
+      "id": "b1162",
+      "level": "medium",
+      "question": "How many female patients who came at the hospital in 1997 was immediately followed at the outpatient clinic? (Hint: female refers to sex = 'F'; came at the hospital in 1997 refers to year(Description) = '1997'; immediately followed at the outpatient clinic refers to Admission = '-')",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.24,
+      "sql": "SELECT COUNT(*) FROM bird_thrombosis_prediction.patient WHERE sex = 'F' AND EXTRACT(YEAR FROM Description) = '1997' AND Admission = '-' LIMIT 500",
+      "error_code": null,
+      "tokens": 2979,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          161
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+# Run this repo on its own, without ../ai-platform-infra:
+#   docker compose -f docker-compose.yml -f docker-compose.standalone.yml up --build -d
+# Adds a private Postgres (with the read-only analyst role) and Ollama (CPU by default; GPU: see the ollama service).
+# Tracing stays off.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: analyst_app
+      POSTGRES_PASSWORD: ${ANALYST_DB_PASSWORD:-analyst-dev}
+      POSTGRES_DB: analyst
+      ANALYST_RO_PASSWORD: ${ANALYST_RO_PASSWORD:-analyst-ro-dev}
+    volumes: ["da-pg:/var/lib/postgresql/data", "./standalone/init-analyst.sh:/docker-entrypoint-initdb.d/01-analyst.sh:ro"]
+    networks: [platform]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U analyst_app -d analyst"], interval: 3s, timeout: 3s, retries: 20 }
+
+  ollama:
+    image: ollama/ollama:0.40.18
+    volumes: ["da-ollama:/root/.ollama"]
+    networks: [platform]
+    healthcheck: { test: ["CMD", "ollama", "list"], interval: 10s, timeout: 5s, retries: 12 }
+    # NVIDIA GPU: uncomment
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+
+  ollama-pull:
+    image: ollama/ollama:0.40.18
+    restart: "no"
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull qwen2.5-coder:3b"]
+    networks: [platform]
+    depends_on: { ollama: { condition: service_healthy } }
+
+  analyst-migrate:
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  analyst-api:
+    depends_on:
+      ollama-pull: { condition: service_completed_successfully }
+
+networks:
+  platform:
+    name: data-analyst-standalone
+    external: false
+
+volumes:
+  da-pg:
+  da-ollama:

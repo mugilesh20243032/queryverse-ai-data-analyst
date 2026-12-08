@@ -1,0 +1,102 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./shared/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===== QUERYVERSE AI — Midnight design tokens =====================================================================
+   The shared preset maps every semantic Tailwind colour to these variables, so existing components inherit the theme.
+   Midnight only: the selector outranks the shared light/dark/system rules. */
+:root:root:root[data-accent="queryverse"] {
+  --bg: 8 13 24;            /* #080D18 */
+  --surface: 16 24 39;      /* #101827 */
+  --surface-2: 23 35 56;    /* #172338 */
+  --line: 36 51 77;
+  --ink: 241 245 249;       /* #F1F5F9 */
+  --muted: 148 163 184;     /* #94A3B8 */
+  --faint: 100 116 139;
+  --nav: 7 11 21; --nav-ink: 148 163 184; --nav-active: 23 35 56;
+  --accent: 57 139 255;     /* #398BFF */
+  --accent-ink: 4 12 26;
+  --info: 55 213 242;       /* electric cyan #37D5F2 */
+  --pending: 152 117 255;   /* violet #9875FF */
+  --ok: 52 211 153;         /* #34D399 */
+  --warn: 251 191 36;       /* #FBBF24 */
+  --danger: 251 113 133;    /* #FB7185 */
+  --radius: 12px;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-md: 0 12px 40px -12px rgb(0 0 0 / 0.65);
+  --glass: rgb(16 24 39 / 0.62);
+  --glass-strong: rgb(16 24 39 / 0.82);
+  --glass-border: rgb(148 163 184 / 0.12);
+  color-scheme: dark;
+
+  /* chart palette: fixed categorical order, validated (CVD + normal vision) against the dark surface */
+  --series-1: #398bff; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+  --seq-lo: #142034; --seq-hi: #7cc4ff;
+  --chart-grid: #1d2b44; --chart-axis: #34476a;
+}
+
+html { background: #080d18; }
+body {
+  @apply bg-bg font-sans text-ink antialiased;
+  font-feature-settings: "cv11", "ss01";
+  min-height: 100dvh;
+}
+::selection { background: rgb(57 139 255 / 0.35); }
+* { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / 0.25) transparent; }
+
+@layer components {
+  /* translucent panel: fine border, faint inner highlight, soft shadow */
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), var(--shadow-md);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+  }
+  .glass-strong { background: var(--glass-strong); border: 1px solid var(--glass-border); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  .hairline { border-color: var(--glass-border); }
+  .text-gradient {
+    background: linear-gradient(100deg, #f1f5f9 10%, #9cc8ff 45%, #37d5f2 70%, #9875ff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .ring-focus { @apply outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg; }
+  .grid-bg {
+    background-image: linear-gradient(rgb(148 163 184 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(148 163 184 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 75%);
+  }
+}
+
+/* ambient gradient behind the app; static (no animation) so it costs nothing */
+.ambient::before {
+  content: ""; position: fixed; inset: -20% -10% auto -10%; height: 70vh; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(40% 50% at 15% 10%, rgb(57 139 255 / 0.12), transparent 70%),
+    radial-gradient(35% 45% at 85% 0%, rgb(152 117 255 / 0.10), transparent 70%),
+    radial-gradient(30% 40% at 55% 30%, rgb(55 213 242 / 0.05), transparent 70%);
+}
+
+@keyframes caret-blink { 50% { opacity: 0; } }
+.thinking-caret::after {
+  content: ""; display: inline-block; width: 0.45em; height: 1em; margin-left: 2px; vertical-align: -0.15em;
+  background: currentColor; opacity: 0.6; animation: caret-blink 1s steps(1) infinite;
+}
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.shimmer { position: relative; overflow: hidden; }
+.shimmer::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(148 163 184 / 0.08), transparent); animation: shimmer 1.6s infinite; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.flow-line { stroke-dasharray: 6 6; animation: flow 1.2s linear infinite; }
+
+/* reduced effects: OS setting or the in-app toggle (Settings) */
+@media (prefers-reduced-motion: reduce) {
+  .thinking-caret::after, .shimmer::after, .flow-line { animation: none; }
+}
+html[data-effects="reduced"] .thinking-caret::after, html[data-effects="reduced"] .shimmer::after, html[data-effects="reduced"] .flow-line { animation: none; }
+html[data-effects="reduced"] .glass, html[data-effects="reduced"] .glass-strong { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(16 24 39 / 0.96); }

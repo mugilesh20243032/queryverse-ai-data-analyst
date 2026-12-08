@@ -1,0 +1,327 @@
+{
+  "meta": {
+    "date": "2026-11-30 13:46 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_student_club"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 75.0,
+    "ex_without_repair_pct": 50.0,
+    "repair_uplift_pts": 25.0,
+    "by_level": {
+      "easy": "7/8",
+      "medium": "2/4"
+    },
+    "valid_sql_rate_pct": 91.7,
+    "status_counts": {
+      "completed": 11,
+      "failed": 1
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 9.25,
+    "latency_s_p95": 19.43,
+    "tokens_mean": 6553,
+    "steps_mean": 2.75
+  },
+  "rows": [
+    {
+      "id": "b1312",
+      "level": "easy",
+      "question": "What's Angela Sanders's major? (Hint: Angela Sanders is the full name; full name refers to first_name, last_name; major refers to major_name.)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.68,
+      "sql": "SELECT T2.major_name FROM bird_student_club.member AS T1 INNER JOIN bird_student_club.major AS T2 ON T1.link_to_major = T2.major_id WHERE T1.first_name = 'Angela' AND T1.last_name = 'Sanders' LIMIT 500",
+      "error_code": null,
+      "tokens": 2190,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Business"
+        ]
+      ]
+    },
+    {
+      "id": "b1313",
+      "level": "easy",
+      "question": "How many students in the Student_Club are from the College of Engineering?",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 4,
+      "latency_s": 19.43,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 23909,
+      "kind": null,
+      "steps": 9,
+      "inspections": 3,
+      "first_query_empty": true,
+      "verdict": "culprit_found",
+      "rows_head": []
+    },
+    {
+      "id": "b1314",
+      "level": "easy",
+      "question": "Please list the full names of the students in the Student_Club that come from the Art and Design Department. (Hint: full name refers to first_name, last_name;)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 14.32,
+      "sql": "WITH member_major AS (SELECT m.member_id, m.first_name, m.last_name, m.link_to_major, mj.department FROM bird_student_club.member AS m JOIN bird_student_club.major AS mj ON m.link_to_major = mj.major_id) SELECT mm.first_name, mm.last_name FROM member_major AS mm WHERE mm.department = 'Art and Design Department' LIMIT 500",
+      "error_code": null,
+      "tokens": 9163,
+      "kind": null,
+      "steps": 4,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": "culprit_found",
+      "rows_head": [
+        [
+          "Amy",
+          "Firth"
+        ]
+      ]
+    },
+    {
+      "id": "b1315",
+      "level": "easy",
+      "question": "How many students of the Student_Club have attended the event \"Women's Soccer\"? (Hint: Women's Soccer is an event name)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.23,
+      "sql": "WITH event_attendance AS (SELECT a.link_to_member FROM bird_student_club.attendance AS a JOIN bird_student_club.event AS e ON a.link_to_event = e.event_id WHERE e.event_name = 'Women''s Soccer') SELECT COUNT(DISTINCT link_to_member) AS number_of_students FROM event_attendance LIMIT 500",
+      "error_code": null,
+      "tokens": 2368,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          17
+        ]
+      ]
+    },
+    {
+      "id": "b1316",
+      "level": "medium",
+      "question": "Please list the phone numbers of the students from the Student_Club that has attended the event \"Women's Soccer\". (Hint: Women's Soccer is an event name; phone numbers refers to phone)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.19,
+      "sql": "WITH event_attendance AS (SELECT a.link_to_member, e.event_name FROM bird_student_club.attendance AS a JOIN bird_student_club.event AS e ON a.link_to_event = e.event_id WHERE e.event_name = 'Women''s Soccer'), member_info AS (SELECT m.phone FROM bird_student_club.member AS m JOIN event_attendance AS ea ON m.member_id = ea.link_to_member) SELECT DISTINCT phone FROM member_info LIMIT 500",
+      "error_code": null,
+      "tokens": 2658,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "109-555-7016"
+        ],
+        [
+          "260-555-4328"
+        ],
+        [
+          "435-555-8128"
+        ]
+      ]
+    },
+    {
+      "id": "b1317",
+      "level": "medium",
+      "question": "Among the students from the Student_Club who attended the event \"Women's Soccer\", how many of them want a T-shirt that's in medium size? (Hint: Women's Soccer is an event name; T-shirt that is in medium size refers to t_shirt_size = 'Medium')",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.17,
+      "sql": "WITH event_attendance AS (SELECT a.link_to_member, e.event_name FROM bird_student_club.attendance AS a JOIN bird_student_club.event AS e ON a.link_to_event = e.event_id WHERE e.event_name = 'Women''s Soccer'), member_info AS (SELECT a.link_to_member, m.t_shirt_size FROM bird_student_club.attendance AS a JOIN bird_student_club.member AS m ON a.link_to_member = m.member_id) SELECT COUNT(DISTINCT member_info.link_to_member) AS medium_tshirt_count FROM event_attendance JOIN member_info ON event_attendance.link_to_member = member_info.link_to_member WHERE member_info.t_shirt_size = 'Medium' LIMIT 500",
+      "error_code": null,
+      "tokens": 2567,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          7
+        ]
+      ]
+    },
+    {
+      "id": "b1318",
+      "level": "easy",
+      "question": "What is the event that has the highest attendance of the students from the Student_Club? (Hint: event with highest attendance refers to MAX(COUNT(link_to_event)))",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.25,
+      "sql": "WITH event_attendance AS (SELECT e.event_name, COUNT(a.link_to_event) AS attendance_count FROM bird_student_club.attendance AS a JOIN bird_student_club.event AS e ON a.link_to_event = e.event_id GROUP BY e.event_name ORDER BY attendance_count DESC LIMIT 1) SELECT event_name FROM event_attendance LIMIT 500",
+      "error_code": null,
+      "tokens": 2386,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Yearly Kickoff"
+        ]
+      ]
+    },
+    {
+      "id": "b1320",
+      "level": "easy",
+      "question": "Please list the event names of all the events attended by Maya Mclean.",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 9.24,
+      "sql": "SELECT e.event_name FROM bird_student_club.member AS m INNER JOIN bird_student_club.attendance AS a ON m.member_id = a.link_to_member INNER JOIN bird_student_club.event AS e ON a.link_to_event = e.event_id WHERE m.first_name = 'Maya' AND m.last_name = 'Mclean' LIMIT 500",
+      "error_code": null,
+      "tokens": 4361,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Women's Soccer"
+        ],
+        [
+          "Laugh Out Loud"
+        ],
+        [
+          "October Speaker"
+        ]
+      ]
+    },
+    {
+      "id": "b1322",
+      "level": "medium",
+      "question": "Among the events attended by more than 10 members of the Student_Club, how many of them are meetings? (Hint: meetings events refers to type = 'Meeting'; attended by more than 10 members refers to COUNT(event_id) > 10)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 19.43,
+      "sql": "SELECT COUNT(event_id) FROM bird_student_club.event WHERE type = 'Meeting' AND event_id IN (SELECT link_to_event FROM bird_student_club.attendance GROUP BY link_to_event HAVING COUNT(link_to_member) > 10) LIMIT 500",
+      "error_code": null,
+      "tokens": 11498,
+      "kind": null,
+      "steps": 5,
+      "inspections": 1,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          4
+        ]
+      ]
+    },
+    {
+      "id": "b1323",
+      "level": "medium",
+      "question": "List all the names of events that had an attendance of over 20 students but were not fundraisers. (Hint: name of events refers to event_name; attendance of over 20 students COUNT(event_id) > 20.)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 11.78,
+      "sql": "WITH event_attendance AS (SELECT e.event_name, COUNT(a.link_to_event) AS attendance_count FROM bird_student_club.attendance AS a JOIN bird_student_club.event AS e ON a.link_to_event = e.event_id WHERE e.status <> 'fundraiser' GROUP BY e.event_name) SELECT event_name FROM event_attendance LIMIT 500",
+      "error_code": null,
+      "tokens": 4588,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "October Meeting"
+        ],
+        [
+          "Yearly Kickoff"
+        ],
+        [
+          "Kid's Care"
+        ]
+      ]
+    },
+    {
+      "id": "b1325",
+      "level": "easy",
+      "question": "What is the most expensive item that was spent in support of club events? (Hint: item in support of club events refers to expense_description; most expensive refers to MAX(cost))",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 14.37,
+      "sql": "SELECT expense_description, MAX(cost) AS max_cost FROM bird_student_club.expense WHERE expense_description = 'Club shirts' GROUP BY expense_description LIMIT 500",
+      "error_code": null,
+      "tokens": 10725,
+      "kind": null,
+      "steps": 5,
+      "inspections": 1,
+      "first_query_empty": false,
+      "verdict": "culprit_found",
+      "rows_head": [
+        [
+          "Club shirts",
+          295.12
+        ]
+      ]
+    },
+    {
+      "id": "b1326",
+      "level": "easy",
+      "question": "How many members of the Student_Club have majored Environmental Engineering? (Hint: 'Environmental Engineering' is the major name)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.67,
+      "sql": "SELECT COUNT(DISTINCT m.member_id) AS member_count FROM bird_student_club.member AS m JOIN bird_student_club.major AS mj ON m.link_to_major = mj.major_id WHERE mj.major_name = 'Environmental Engineering' LIMIT 500",
+      "error_code": null,
+      "tokens": 2220,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          2
+        ]
+      ]
+    }
+  ]
+}

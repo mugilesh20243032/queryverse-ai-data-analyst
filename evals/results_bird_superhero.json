@@ -1,0 +1,312 @@
+{
+  "meta": {
+    "date": "2026-11-30 13:41 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_superhero"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 33.3,
+    "ex_without_repair_pct": 25.0,
+    "repair_uplift_pts": 8.3,
+    "by_level": {
+      "easy": "4/7",
+      "medium": "0/4",
+      "hard": "0/1"
+    },
+    "valid_sql_rate_pct": 50.0,
+    "status_counts": {
+      "completed": 6,
+      "failed": 6
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 18.87,
+    "latency_s_p95": 29.62,
+    "tokens_mean": 15389,
+    "steps_mean": 7
+  },
+  "rows": [
+    {
+      "id": "b717",
+      "level": "easy",
+      "question": "Please list all the superpowers of 3-D Man. (Hint: 3-D Man refers to superhero_name = '3-D Man'; superpowers refers to power_name)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 18.3,
+      "sql": "SELECT sp.power_name FROM bird_superhero.superhero AS s JOIN bird_superhero.hero_power AS hp ON s.id = hp.hero_id JOIN bird_superhero.superpower AS sp ON hp.power_id = sp.id WHERE s.superhero_name = '3-D Man' LIMIT 500",
+      "error_code": null,
+      "tokens": 2055,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Agility"
+        ],
+        [
+          "Super Strength"
+        ],
+        [
+          "Stamina"
+        ]
+      ]
+    },
+    {
+      "id": "b718",
+      "level": "easy",
+      "question": "How many superheroes have the super power of \"Super Strength\"? (Hint: super power of \"Super Strength\" refers to power_name = 'Super Strength')",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 24.57,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 28993,
+      "kind": null,
+      "steps": 13,
+      "inspections": 7,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b719",
+      "level": "medium",
+      "question": "Among the superheroes with the super power of \"Super Strength\", how many of them have a height of over 200cm? (Hint: super power of \"Super Strength\" refers to power_name = 'Super Strength'; a height of over 200cm refers to height_cm > 200)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 16.86,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 11981,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b720",
+      "level": "easy",
+      "question": "Please list the full names of all the superheroes with over 15 super powers. (Hint: 15 super powers refers to COUNT(full_name) > 15)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 24.58,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 31268,
+      "kind": null,
+      "steps": 14,
+      "inspections": 12,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b721",
+      "level": "easy",
+      "question": "How many superheroes have blue eyes? (Hint: blue eyes refers to colour = 'Blue' and eye_colour_id = colour.id;)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 19.43,
+      "sql": "SELECT COUNT(*) FROM bird_superhero.superhero WHERE eye_colour_id = (SELECT id FROM bird_superhero.colour WHERE colour = 'Blue') LIMIT 500",
+      "error_code": null,
+      "tokens": 20907,
+      "kind": null,
+      "steps": 10,
+      "inspections": 8,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          234
+        ]
+      ]
+    },
+    {
+      "id": "b722",
+      "level": "easy",
+      "question": "What is the colour of Apocalypse's skin? (Hint: Apocalypse refers to superhero_name = 'Apocalypse'; colour of skin refers to colour where skin_colour_id = colour.id)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.66,
+      "sql": "SELECT T2.colour FROM bird_superhero.superhero AS T1 INNER JOIN bird_superhero.colour AS T2 ON T1.skin_colour_id = T2.id WHERE T1.superhero_name = 'Apocalypse' LIMIT 500",
+      "error_code": null,
+      "tokens": 1960,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Grey"
+        ]
+      ]
+    },
+    {
+      "id": "b723",
+      "level": "medium",
+      "question": "Among the superheroes with blue eyes, how many of them have the super power of \"Agility\"? (Hint: blue eyes refers to colour = 'Blue' and eye_colour_id = colour.id; super power of \"Agility\" refers to power_name = 'Agility')",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 4,
+      "latency_s": 21.98,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 15395,
+      "kind": null,
+      "steps": 7,
+      "inspections": 1,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b724",
+      "level": "hard",
+      "question": "Please list the superhero names of all the superheroes that have blue eyes and blond hair. (Hint: blue eyes refers to colour = 'Blue' and eye_colour_id = colour.id; blond hair refers to colour = 'Blond' and hair_colour_id = colour.id; super power of \"Agility\" refers to power_name = 'Agility')",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 29.62,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 34171,
+      "kind": null,
+      "steps": 14,
+      "inspections": 9,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b725",
+      "level": "easy",
+      "question": "How many superheroes are published by Marvel Comics? (Hint: published by Marvel Comics refers to publisher_name = 'Marvel Comics')",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.64,
+      "sql": "SELECT COUNT(*) FROM bird_superhero.publisher AS T1 INNER JOIN bird_superhero.superhero AS T2 ON T1.id = T2.publisher_id WHERE T1.publisher_name = 'Marvel Comics' LIMIT 500",
+      "error_code": null,
+      "tokens": 1993,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          387
+        ]
+      ]
+    },
+    {
+      "id": "b726",
+      "level": "medium",
+      "question": "Rank heroes published by Marvel Comics by their height in descending order. (Hint: name refers to superhero_name; the tallest hero refers to MAX(height_cm); published by Marvel Comics refers to publisher_name = 'Marvel Comics')",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 9.24,
+      "sql": "WITH marvel_heroes AS (SELECT superhero.id, superhero.superhero_name, superhero.height_cm FROM bird_superhero.superhero INNER JOIN bird_superhero.publisher ON superhero.publisher_id = publisher.id WHERE publisher.publisher_name = 'Marvel Comics') SELECT superhero_name, height_cm FROM marvel_heroes ORDER BY height_cm DESC LIMIT 500",
+      "error_code": null,
+      "tokens": 2302,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Bird-Man",
+          null
+        ],
+        [
+          "Blaquesmith",
+          null
+        ],
+        [
+          "Wondra",
+          null
+        ]
+      ]
+    },
+    {
+      "id": "b727",
+      "level": "easy",
+      "question": "Who is the publisher of Sauron? (Hint: the publisher refers to publisher_name; Sauron refers to superhero_name = 'Sauron')",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 24.56,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 29499,
+      "kind": null,
+      "steps": 14,
+      "inspections": 11,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b728",
+      "level": "medium",
+      "question": "Rank superheroes from Marvel Comics by their eye color popularity, starting with the most common color. (Hint: the superheroes from Marvel Comics refers to publisher_name = 'Marvel Comics'; most common color refers to COUNT(superhero.id) DESC;)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 11.78,
+      "sql": "WITH eye_color_counts AS (SELECT c.colour, COUNT(s.id) AS count FROM bird_superhero.superhero AS s JOIN bird_superhero.publisher AS p ON s.publisher_id = p.id JOIN bird_superhero.colour AS c ON s.eye_colour_id = c.id WHERE p.publisher_name = 'Marvel Comics' GROUP BY c.colour ORDER BY count DESC) SELECT * FROM eye_color_counts LIMIT 500",
+      "error_code": null,
+      "tokens": 4139,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Blue",
+          126
+        ],
+        [
+          "Brown",
+          89
+        ],
+        [
+          "No Colour",
+          47
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,320 @@
+{
+  "meta": {
+    "date": "2026-11-30 14:16 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_debit_card_specializing"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 8.3,
+    "ex_without_repair_pct": 8.3,
+    "repair_uplift_pts": 0.0,
+    "by_level": {
+      "easy": "1/8",
+      "medium": "0/3",
+      "hard": "0/1"
+    },
+    "valid_sql_rate_pct": 91.7,
+    "status_counts": {
+      "completed": 11,
+      "failed": 1
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 19.67,
+    "latency_s_p95": 66.14,
+    "tokens_mean": 5699,
+    "steps_mean": 3.25
+  },
+  "rows": [
+    {
+      "id": "b1470",
+      "level": "easy",
+      "question": "How many gas stations in CZE has Premium gas?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 4,
+      "latency_s": 50.44,
+      "sql": "SELECT COUNT(DISTINCT T2.gas_station_id) AS premium_gas_stations FROM bird_debit_card_specializing.transactions_1k AS T1 INNER JOIN bird_debit_card_specializing.gasstations AS T2 ON T1.gas_station_id = T2.gas_station_id INNER JOIN bird_debit_card_specializing.products AS T3 ON T1.product_id = T3.product_id WHERE T2.country = 'CZE' AND T2.gas_station_id IS NOT NULL LIMIT 500",
+      "error_code": null,
+      "tokens": 13722,
+      "kind": null,
+      "steps": 7,
+      "inspections": 2,
+      "first_query_empty": false,
+      "verdict": "culprit_found",
+      "rows_head": [
+        [
+          410
+        ]
+      ]
+    },
+    {
+      "id": "b1471",
+      "level": "easy",
+      "question": "What is the ratio of customers who pay in EUR against customers who pay in CZK? (Hint: ratio of customers who pay in EUR against customers who pay in CZK = count(Currency = 'EUR') / count(Currency = 'CZK').)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 12.13,
+      "sql": "SELECT COUNT(CASE WHEN Currency = 'EUR' THEN 1 ELSE NULL END) AS count_eur, COUNT(CASE WHEN Currency = 'CZK' THEN 1 ELSE NULL END) AS count_czk FROM bird_debit_card_specializing.customers LIMIT 500",
+      "error_code": null,
+      "tokens": 1549,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          2002,
+          30459
+        ]
+      ]
+    },
+    {
+      "id": "b1474",
+      "level": "medium",
+      "question": "Which customers, paying in CZK, consumed the most gas in 2011? (Hint: Year 2011 can be presented as Between 201101 And 201112, which means between January and December in 2011)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 46.43,
+      "sql": "SELECT c.customer_id, c.segment FROM bird_debit_card_specializing.customers AS c WHERE c.currency = 'CZK' AND c.customer_id IN (SELECT customer_id FROM bird_debit_card_specializing.transactions_1k WHERE date BETWEEN '201101' AND '201112') LIMIT 500",
+      "error_code": null,
+      "tokens": 11731,
+      "kind": null,
+      "steps": 7,
+      "inspections": 2,
+      "first_query_empty": false,
+      "verdict": "confirmed_absent",
+      "rows_head": []
+    },
+    {
+      "id": "b1478",
+      "level": "easy",
+      "question": "Which segment had the least consumption?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 14.7,
+      "sql": "WITH consumption_summary AS (SELECT c.segment, SUM(y.consumption) AS total_consumption FROM bird_debit_card_specializing.customers AS c JOIN bird_debit_card_specializing.yearmonth AS y ON c.customer_id = y.customer_id GROUP BY c.segment) SELECT segment FROM consumption_summary ORDER BY total_consumption ASC LIMIT 1",
+      "error_code": null,
+      "tokens": 1459,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "LAM"
+        ]
+      ]
+    },
+    {
+      "id": "b1481",
+      "level": "hard",
+      "question": "What is the difference in the annual average consumption of the customers with the least amount of consumption paid in CZK for 2013 between SME and LAM, LAM and KAM, and KAM and SME? (Hint: annual average consumption of customer with the lowest consumption in each segment = total consumption per year / the number of customer with lowest consumption in each segment; Difference in annual average = SME's annual average - LAM's annual average; Difference in annual average = LAM's annual average - KAM's annual average; Year 2013 can be presented as Between 201301 And 201312; The first 4 strings of the Date values in the yearmonth table can represent year.)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 66.14,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 19730,
+      "kind": null,
+      "steps": 10,
+      "inspections": 4,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b1483",
+      "level": "easy",
+      "question": "How much did customer 6 consume in total between August and November 2013? (Hint: Between August And November 2013 refers to Between 201308 And 201311; The first 4 strings of the Date values in the yearmonth table can represent year; The 5th and 6th string of the date can refer to month.)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 19.66,
+      "sql": "SELECT * FROM bird_debit_card_specializing.yearmonth WHERE date BETWEEN '201308' AND '201311' LIMIT 500",
+      "error_code": null,
+      "tokens": 4758,
+      "kind": null,
+      "steps": 3,
+      "inspections": 1,
+      "first_query_empty": true,
+      "verdict": "inconclusive",
+      "rows_head": [
+        [
+          6,
+          201308,
+          486.1
+        ],
+        [
+          6,
+          201309,
+          448.98
+        ],
+        [
+          6,
+          201310,
+          182.66
+        ]
+      ]
+    },
+    {
+      "id": "b1484",
+      "level": "easy",
+      "question": "How many more \"discount\" gas stations does the Czech Republic have compared to Slovakia? (Hint: Czech Republic can be represented as the Country value in gasstations table is 'CZE'; Slovakia can be represented as the Country value in the gasstations table is 'SVK';  Computation of more \"discount\" gas stations= Total no. of discount gas stations in Czech Republic - Total no. of discount gas stations in Slovakia)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 14.43,
+      "sql": "WITH CzechDiscount AS (SELECT COUNT(*) AS CzechCount FROM bird_debit_card_specializing.gasstations WHERE country = 'CZE'), SlovakiaDiscount AS (SELECT COUNT(*) AS SlovakiaCount FROM bird_debit_card_specializing.gasstations WHERE country = 'SVK') SELECT CzechCount - SlovakiaCount AS DiscountDifference FROM CzechDiscount, SlovakiaDiscount LIMIT 500",
+      "error_code": null,
+      "tokens": 1606,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          3956
+        ]
+      ]
+    },
+    {
+      "id": "b1485",
+      "level": "easy",
+      "question": "How much more was customer 7 consuming in April 2013 than customer 5? (Hint: April 2013 refers to 201304 in the yearmonth.date)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 27.74,
+      "sql": "WITH customer_consumption AS (SELECT t1.customer_id, t2.consumption FROM bird_debit_card_specializing.transactions_1k AS t1 INNER JOIN bird_debit_card_specializing.yearmonth AS t2 ON t1.customer_id = t2.customer_id WHERE t2.date = 201304 AND t1.customer_id IN (7, 5)) SELECT (SELECT SUM(consumption) FROM customer_consumption WHERE customer_id = 7) - (SELECT SUM(consumption) FROM customer_consumption WHERE customer_id = 5) AS consumption_difference LIMIT 500",
+      "error_code": null,
+      "tokens": 4007,
+      "kind": null,
+      "steps": 3,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": "confirmed_absent",
+      "rows_head": [
+        [
+          null
+        ]
+      ]
+    },
+    {
+      "id": "b1487",
+      "level": "medium",
+      "question": "Which LAM customer used the Euro as their currency and had the highest consumption in October 2013? (Hint: October 2013 refers to 201310 in the yearmonth.date)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 27.39,
+      "sql": "WITH filtered_customers AS (SELECT c.customer_id, c.currency FROM bird_debit_card_specializing.customers AS c WHERE c.currency = 'EUR'), filtered_transactions AS (SELECT t.transaction_id, t.customer_id, t.date, y.consumption FROM bird_debit_card_specializing.transactions_1k AS t INNER JOIN bird_debit_card_specializing.yearmonth AS y ON t.customer_id = y.customer_id WHERE y.date = 201310), customer_consumption AS (SELECT fc.customer_id, SUM(t.consumption) AS total_consumption FROM filtered_customers AS fc INNER JOIN filtered_transactions AS t ON fc.customer_id = t.customer_id GROUP BY fc.customer_id) SELECT cc.customer_id, cc.total_consumption FROM customer_consumption AS cc ORDER BY cc.total_consumption DESC LIMIT 1",
+      "error_code": null,
+      "tokens": 3270,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          3014,
+          64260.05
+        ]
+      ]
+    },
+    {
+      "id": "b1488",
+      "level": "easy",
+      "question": "Who among KAM's customers consumed the most? How much did it consume?",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 19.68,
+      "sql": "WITH customer_consumption AS (SELECT c.customer_id, SUM(y.consumption) AS total_consumption FROM bird_debit_card_specializing.customers AS c JOIN bird_debit_card_specializing.yearmonth AS y ON c.customer_id = y.customer_id JOIN bird_debit_card_specializing.transactions_1k AS t ON y.customer_id = t.customer_id WHERE c.segment = 'KAM' GROUP BY c.customer_id ORDER BY total_consumption DESC LIMIT 1) SELECT c.customer_id, c.segment, cc.total_consumption FROM bird_debit_card_specializing.customers AS c JOIN customer_consumption AS cc ON c.customer_id = cc.customer_id WHERE c.segment = 'KAM' LIMIT 500",
+      "error_code": null,
+      "tokens": 2994,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          19182,
+          "KAM",
+          195879606.62
+        ]
+      ]
+    },
+    {
+      "id": "b1489",
+      "level": "easy",
+      "question": "How much did the KAM customers consume in total in May 2013? (Hint: May 2013 refers to yearmonth.date = 201305)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 14.49,
+      "sql": "WITH kam_customers AS (SELECT customer_id FROM bird_debit_card_specializing.customers WHERE segment = 'KAM'), consumption_data AS (SELECT ym.customer_id, ym.date, ym.consumption, t1.amount, t1.price FROM bird_debit_card_specializing.yearmonth AS ym JOIN bird_debit_card_specializing.transactions_1k AS t1 ON ym.customer_id = t1.customer_id WHERE ym.date = 201305 AND t1.customer_id IN (SELECT customer_id FROM kam_customers)) SELECT SUM(consumption) AS total_consumption FROM consumption_data LIMIT 500",
+      "error_code": null,
+      "tokens": 1742,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          271989224.45
+        ]
+      ]
+    },
+    {
+      "id": "b1490",
+      "level": "medium",
+      "question": "How many percent of LAM customer consumed more than 46.73? (Hint: Percentage of LAM customer consumed more than 46.73 = (Total no. of LAM customers who consumed more than 46.73 / Total no. of LAM customers) * 100.)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 16.98,
+      "sql": "WITH LAM_customers AS (SELECT customer_id FROM bird_debit_card_specializing.customers WHERE segment = 'LAM'), LAM_consumption AS (SELECT t1.customer_id, SUM(t2.consumption) AS total_consumption FROM bird_debit_card_specializing.transactions_1k AS t1 INNER JOIN bird_debit_card_specializing.yearmonth AS t2 ON t1.customer_id = t2.customer_id WHERE t1.customer_id IN (SELECT customer_id FROM LAM_customers) GROUP BY t1.customer_id) SELECT (COUNT(CASE WHEN total_consumption > 46.73 THEN 1 END) * 100.0 / COUNT(customer_id)) AS percentage FROM LAM_consumption LIMIT 500",
+      "error_code": null,
+      "tokens": 1818,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          100.0
+        ]
+      ]
+    }
+  ]
+}

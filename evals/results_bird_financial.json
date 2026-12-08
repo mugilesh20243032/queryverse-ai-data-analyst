@@ -1,0 +1,305 @@
+{
+  "meta": {
+    "date": "2026-11-30 14:25 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_financial"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 8.3,
+    "ex_without_repair_pct": 8.3,
+    "repair_uplift_pts": 0.0,
+    "by_level": {
+      "medium": "1/6",
+      "easy": "0/5",
+      "hard": "0/1"
+    },
+    "valid_sql_rate_pct": 58.3,
+    "status_counts": {
+      "completed": 7,
+      "failed": 5
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 27.37,
+    "latency_s_p95": 81.27,
+    "tokens_mean": 12754,
+    "steps_mean": 5.17
+  },
+  "rows": [
+    {
+      "id": "b89",
+      "level": "medium",
+      "question": "How many accounts who choose issuance after transaction are staying in East Bohemia region? (Hint: A3 contains the data of region; 'POPLATEK PO OBRATU' represents for 'issuance after transaction'.)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 39.03,
+      "sql": "SELECT COUNT(DISTINCT account_id) FROM bird_financial.account WHERE frequency = 'POPLATEK PO OBRATU' LIMIT 500",
+      "error_code": null,
+      "tokens": 9369,
+      "kind": null,
+      "steps": 4,
+      "inspections": 1,
+      "first_query_empty": true,
+      "verdict": "culprit_found",
+      "rows_head": [
+        [
+          93
+        ]
+      ]
+    },
+    {
+      "id": "b90",
+      "level": "easy",
+      "question": "How many accounts who have region in Prague are eligible for loans? (Hint: A3 contains the data of region)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 81.27,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 33670,
+      "kind": null,
+      "steps": 14,
+      "inspections": 10,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b91",
+      "level": "easy",
+      "question": "The average unemployment ratio of 1995 and 1996, which one has higher percentage? (Hint: A12 refers to unemploymant rate 1995; A13 refers to unemploymant rate 1996)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 11.88,
+      "sql": "SELECT AVG(a12) AS avg_1995, AVG(a13) AS avg_1996 FROM bird_financial.district LIMIT 500",
+      "error_code": null,
+      "tokens": 2428,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          3.0723684210526314,
+          3.787012987012987
+        ]
+      ]
+    },
+    {
+      "id": "b92",
+      "level": "easy",
+      "question": "List out the no. of districts that have female average salary is more than 6000 but less than 10000? (Hint: A11 refers to average salary; Female mapps to gender = 'F')",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 4,
+      "latency_s": 68.47,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 36309,
+      "kind": null,
+      "steps": 14,
+      "inspections": 8,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b93",
+      "level": "medium",
+      "question": "How many male customers who are living in North Bohemia have average salary greater than 8000? (Hint: Male means that gender = 'M'; A3 refers to region; A11 pertains to average salary.)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 17.24,
+      "sql": "WITH filtered_clients AS (SELECT c.client_id, c.gender, d.a3 FROM bird_financial.client AS c JOIN bird_financial.district AS d ON c.district_id = d.district_id WHERE c.gender = 'M' AND d.a3 = 'north Bohemia'), filtered_loans AS (SELECT fc.client_id, AVG(l.amount) AS avg_salary FROM filtered_clients AS fc JOIN bird_financial.loan AS l ON fc.client_id = l.account_id GROUP BY fc.client_id HAVING AVG(l.amount) > 8000) SELECT COUNT(fc.client_id) FROM filtered_clients AS fc JOIN filtered_loans AS fl ON fc.client_id = fl.client_id LIMIT 500",
+      "error_code": null,
+      "tokens": 4769,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": true,
+      "verdict": "culprit_found",
+      "rows_head": [
+        [
+          10
+        ]
+      ]
+    },
+    {
+      "id": "b94",
+      "level": "hard",
+      "question": "List out the account numbers of female clients who are oldest and has lowest average salary, calculate the gap between this lowest average salary with the highest average salary? (Hint: Female means gender = 'F'; A11 refers to average salary; Gap = highest average salary - lowest average salary; If the person A's birthdate > B's birthdate, it means that person B is order than person A.)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 34.95,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 15335,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b95",
+      "level": "medium",
+      "question": "List out the account numbers of clients who are youngest and have highest average salary? (Hint: If the person A's birthdate < B's birthdate, it means that person B is younger than person A; A11 refers to average salary)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 22.14,
+      "sql": "WITH client_info AS (SELECT c.client_id, d.district_id, c.birth_date, d.a11 AS average_salary FROM bird_financial.client AS c JOIN bird_financial.district AS d ON c.district_id = d.district_id ORDER BY c.birth_date ASC, d.a11 DESC LIMIT 1), youngest_clients AS (SELECT c.client_id FROM bird_financial.client AS c JOIN bird_financial.district AS d ON c.district_id = d.district_id WHERE c.birth_date = (SELECT MIN(birth_date) FROM bird_financial.client) AND d.a11 = (SELECT MAX(average_salary) FROM client_info)) SELECT client_id FROM youngest_clients LIMIT 500",
+      "error_code": null,
+      "tokens": 9056,
+      "kind": null,
+      "steps": 4,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          4714
+        ]
+      ]
+    },
+    {
+      "id": "b96",
+      "level": "easy",
+      "question": "How many customers who choose statement of weekly issuance are Owner? (Hint: 'POPLATEK TYDNE' stands for weekly issuance)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 17.01,
+      "sql": "WITH weekly_accounts AS (SELECT a.account_id FROM bird_financial.account AS a INNER JOIN bird_financial.disp AS d ON a.account_id = d.account_id WHERE a.frequency = 'POPLATEK TYDNE'), owner_dispositions AS (SELECT client_id FROM bird_financial.disp WHERE type = 'OWNER') SELECT COUNT(DISTINCT client_id) FROM weekly_accounts INNER JOIN owner_dispositions ON weekly_accounts.account_id = owner_dispositions.client_id LIMIT 500",
+      "error_code": null,
+      "tokens": 6576,
+      "kind": null,
+      "steps": 3,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          148
+        ]
+      ]
+    },
+    {
+      "id": "b97",
+      "level": "easy",
+      "question": "List out the id number of client who choose statement of issuance after transaction are Disponent? (Hint: 'POPLATEK PO OBRATU' stands for issuance after transaction)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 32.6,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 14802,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b98",
+      "level": "medium",
+      "question": "Among the accounts who have approved loan date in 1997, list out the accounts that have the lowest approved amount and choose weekly issuance statement. (Hint: 'POPLATEK TYDNE' stands for weekly issuance)",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 35.11,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 15322,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b99",
+      "level": "medium",
+      "question": "Among the accounts who have loan validity more than 12 months, list out the accounts that have the highest approved amount and have account opening date in 1993. (Hint: Loan validity more than 12 months refers to duration > 12)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 14.42,
+      "sql": "WITH loan_duration AS (SELECT account_id, MAX(duration) AS max_duration FROM bird_financial.loan WHERE duration > 12 GROUP BY account_id), accounts_1993 AS (SELECT account_id FROM bird_financial.account WHERE date BETWEEN '19930101' AND '19931231'), eligible_accounts AS (SELECT la.account_id FROM loan_duration AS la INNER JOIN accounts_1993 AS a ON la.account_id = a.account_id), top_accounts AS (SELECT la.account_id, la.max_duration, l.amount FROM loan_duration AS la INNER JOIN bird_financial.loan AS l ON la.account_id = l.account_id WHERE la.max_duration = l.duration ORDER BY l.amount DESC LIMIT 10) SELECT ta.account_id, ta.max_duration, ta.amount FROM top_accounts AS ta LIMIT 500",
+      "error_code": null,
+      "tokens": 2936,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          7542,
+          60,
+          590820
+        ],
+        [
+          8926,
+          60,
+          566640
+        ],
+        [
+          2335,
+          60,
+          541200
+        ]
+      ]
+    },
+    {
+      "id": "b100",
+      "level": "medium",
+      "question": "Among the account opened, how many female customers who were born before 1950 and stayed in Sokolov? (Hint: Customers refer to clients; Female refers to gender = 'F'; Names of districts appear in column A2)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 11.87,
+      "sql": "WITH female_clients AS (SELECT client_id FROM bird_financial.client WHERE gender = 'F' AND birth_date < '1950-01-01'), sokolov_clients AS (SELECT client_id FROM bird_financial.client WHERE district_id IN (SELECT district_id FROM bird_financial.district WHERE a2 = 'Sokolov')) SELECT COUNT(DISTINCT female_clients.client_id) FROM female_clients INNER JOIN sokolov_clients ON female_clients.client_id = sokolov_clients.client_id LIMIT 500",
+      "error_code": null,
+      "tokens": 2475,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          8
+        ]
+      ]
+    }
+  ]
+}

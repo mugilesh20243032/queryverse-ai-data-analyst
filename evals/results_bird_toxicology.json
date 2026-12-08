@@ -1,0 +1,320 @@
+{
+  "meta": {
+    "date": "2026-11-30 13:51 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "bird_toxicology"
+  },
+  "metrics": {
+    "questions": 12,
+    "execution_accuracy_pct": 33.3,
+    "ex_without_repair_pct": 33.3,
+    "repair_uplift_pts": 0.0,
+    "by_level": {
+      "easy": "3/8",
+      "medium": "0/2",
+      "hard": "1/2"
+    },
+    "valid_sql_rate_pct": 83.3,
+    "status_counts": {
+      "completed": 10,
+      "failed": 2
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 13.05,
+    "latency_s_p95": 24.56,
+    "tokens_mean": 5780,
+    "steps_mean": 3.92
+  },
+  "rows": [
+    {
+      "id": "b195",
+      "level": "easy",
+      "question": "What is the most common bond type? (Hint: most common bond type refers MAX(COUNT(bond_type)))",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.75,
+      "sql": "WITH bond_counts AS (SELECT bond_type, COUNT(*) AS bond_count FROM bird_toxicology.bond GROUP BY bond_type) SELECT bond_type FROM bond_counts ORDER BY bond_count DESC LIMIT 1",
+      "error_code": null,
+      "tokens": 1322,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "-"
+        ]
+      ]
+    },
+    {
+      "id": "b196",
+      "level": "easy",
+      "question": "In the non-carcinogenic molecules, how many contain chlorine atoms? (Hint: non-carcinogenic molecules refers to label = '-'; chlorine atoms refers to element = 'cl')",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 9.22,
+      "sql": "WITH non_carcinogenic_molecules AS (SELECT molecule_id FROM bird_toxicology.molecule WHERE label = '-'), molecules_with_chlorine AS (SELECT m.molecule_id FROM bird_toxicology.molecule AS m JOIN bird_toxicology.atom AS a ON m.molecule_id = a.molecule_id WHERE a.element = 'cl'), final_count AS (SELECT COUNT(molecule_id) FROM molecules_with_chlorine WHERE molecule_id IN (SELECT molecule_id FROM non_carcinogenic_molecules)) SELECT COUNT(*) FROM final_count LIMIT 500",
+      "error_code": null,
+      "tokens": 1485,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "id": "b197",
+      "level": "medium",
+      "question": "Calculate the average number of oxygen atoms in single-bonded molecules. (Hint: single-bonded molecules refers to bond_type = '-' ; average number of oxygen atom = AVG(element = 'o'))",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 21.95,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 12717,
+      "kind": null,
+      "steps": 8,
+      "inspections": 2,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b198",
+      "level": "hard",
+      "question": "On average how many carcinogenic molecules are single bonded? (Hint: carcinogenic molecules refers to label = '+'; single-bonded refers to bond_type = '-'; average = DIVIDE(SUM(bond_type = '-'), COUNT(atom_id)))",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 19.37,
+      "sql": "SELECT COUNT(*) / COUNT(DISTINCT m.molecule_id) AS average_single_bonded_bonds FROM bird_toxicology.bond AS b JOIN bird_toxicology.molecule AS m ON b.molecule_id = m.molecule_id WHERE b.bond_type = '-' AND m.label = '+' LIMIT 500",
+      "error_code": null,
+      "tokens": 9255,
+      "kind": null,
+      "steps": 6,
+      "inspections": 1,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          20
+        ]
+      ]
+    },
+    {
+      "id": "b199",
+      "level": "easy",
+      "question": "In the molecule containing sodium atoms, how many are non-carcinogenic? (Hint: non-carcinogenic refers to label = '-'; sodium atoms refers to element = 'na')",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 19.47,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 9906,
+      "kind": null,
+      "steps": 7,
+      "inspections": 1,
+      "first_query_empty": true,
+      "verdict": "inconclusive",
+      "rows_head": []
+    },
+    {
+      "id": "b200",
+      "level": "easy",
+      "question": "Find the triple-bonded molecules which are carcinogenic. (Hint: triple-bonded molecules refers to bond_type = '#'; carcinogenic refers to label = '+')",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 0,
+      "latency_s": 9.14,
+      "sql": "WITH triple_bonded_carcinogenic AS (SELECT m.molecule_id, m.label, b.bond_type FROM bird_toxicology.bond AS b JOIN bird_toxicology.molecule AS m ON b.molecule_id = m.molecule_id WHERE b.bond_type = '#' AND m.label = '+') SELECT molecule_id, label FROM triple_bonded_carcinogenic LIMIT 500",
+      "error_code": null,
+      "tokens": 1525,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "TR041",
+          "+"
+        ],
+        [
+          "TR041",
+          "+"
+        ],
+        [
+          "TR499",
+          "+"
+        ]
+      ]
+    },
+    {
+      "id": "b201",
+      "level": "medium",
+      "question": "What is the percentage of carbon in double-bond molecules? (Hint: carbon refers to element = 'c'; double-bond molecules refers to bond_type = '='; percentage = DIVIDE(SUM(element = 'c'), COUNT(atom_id)))",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 24.56,
+      "sql": "SELECT COUNT(CASE WHEN a.element = 'c' THEN 1 ELSE NULL END) AS carbon_count, COUNT(CASE WHEN b.bond_type = '=' THEN 1 ELSE NULL END) AS double_bond_count FROM bird_toxicology.atom AS a JOIN bird_toxicology.connected AS c ON a.atom_id = c.atom_id JOIN bird_toxicology.bond AS b ON c.bond_id = b.bond_id LIMIT 500",
+      "error_code": null,
+      "tokens": 9751,
+      "kind": null,
+      "steps": 6,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          15406,
+          3688
+        ]
+      ]
+    },
+    {
+      "id": "b202",
+      "level": "easy",
+      "question": "How many triple type bonds are there? (Hint: triple type bonds refers to bond_type = '#')",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.7,
+      "sql": "SELECT COUNT(*) AS triple_bond_count FROM bird_toxicology.bond WHERE bond_type = '#' LIMIT 500",
+      "error_code": null,
+      "tokens": 1286,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          6
+        ]
+      ]
+    },
+    {
+      "id": "b203",
+      "level": "easy",
+      "question": "In how many atoms is there no bromine? (Hint: atoms with no bromine refers to element ! = 'br')",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.66,
+      "sql": "SELECT COUNT(atom_id) AS no_bromine_atoms FROM bird_toxicology.atom WHERE element <> 'br' LIMIT 500",
+      "error_code": null,
+      "tokens": 1346,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          12286
+        ]
+      ]
+    },
+    {
+      "id": "b204",
+      "level": "easy",
+      "question": "Of the first 100 molecules in number order, how many are carcinogenic? (Hint: first 100 molecules in number order refers to molecule_id between 'TR000' and 'TR099'; label = '+' means molecules are carcinogenic)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 19.49,
+      "sql": "SELECT COUNT(*) FROM bird_toxicology.molecule WHERE label = '+' LIMIT 100",
+      "error_code": null,
+      "tokens": 12300,
+      "kind": null,
+      "steps": 9,
+      "inspections": 6,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          152
+        ]
+      ]
+    },
+    {
+      "id": "b205",
+      "level": "easy",
+      "question": "Identify by their ID the molecules in which there is carbon. (Hint: carbon refers to element = 'c';)",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 4,
+      "latency_s": 16.89,
+      "sql": "SELECT molecule_id FROM bird_toxicology.molecule WHERE molecule_id IN (SELECT molecule_id FROM bird_toxicology.connected WHERE atom_id IN (SELECT atom_id FROM bird_toxicology.atom WHERE element = 'c')) LIMIT 500",
+      "error_code": null,
+      "tokens": 6982,
+      "kind": null,
+      "steps": 5,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": "inconclusive",
+      "rows_head": [
+        [
+          "TR000"
+        ],
+        [
+          "TR001"
+        ],
+        [
+          "TR002"
+        ]
+      ]
+    },
+    {
+      "id": "b206",
+      "level": "hard",
+      "question": "What elements are in the TR004_8_9 bond atoms? (Hint: TR004_8_9 bond atoms refers to bond_id = 'TR004_8_9';)",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.18,
+      "sql": "WITH bond_atoms AS (SELECT a.element FROM bird_toxicology.atom AS a JOIN bird_toxicology.connected AS c ON a.atom_id = c.atom_id WHERE c.bond_id = 'TR004_8_9') SELECT DISTINCT element FROM bond_atoms LIMIT 500",
+      "error_code": null,
+      "tokens": 1480,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "c"
+        ]
+      ]
+    }
+  ]
+}

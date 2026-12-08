@@ -1,0 +1,10 @@
+{"id": "i01", "level": "investigation", "kind": "respelled", "question": "What was the total revenue from Holland?", "gold": "SELECT ROUND(SUM(line_total), 2) FROM retail.sales WHERE country = 'Netherlands'", "match": "scalar_round1"}
+{"id": "i02", "level": "investigation", "kind": "respelled", "question": "How much did customers in Ireland spend in total?", "gold": "SELECT ROUND(SUM(line_total), 2) FROM retail.sales WHERE country = 'EIRE'", "match": "scalar_round1"}
+{"id": "i03", "level": "investigation", "kind": "respelled", "question": "Total revenue from the UK in December 2010", "gold": "SELECT ROUND(SUM(line_total), 2) FROM retail.sales WHERE country = 'United Kingdom' AND invoice_date >= '2010-12-01' AND invoice_date < '2011-01-01'", "match": "scalar_round1"}
+{"id": "i04", "level": "investigation", "kind": "respelled", "question": "How much revenue did the regency cakestand make?", "gold": "SELECT ROUND(SUM(line_total), 2) FROM retail.sales WHERE description = 'REGENCY CAKESTAND 3 TIER'", "match": "scalar_round1"}
+{"id": "i05", "level": "investigation", "kind": "respelled", "question": "How many units of the white hanging heart t-light holder were sold?", "gold": "SELECT SUM(quantity) FROM retail.sales WHERE description = 'WHITE HANGING HEART T-LIGHT HOLDER'", "match": "scalar_round1"}
+{"id": "i06", "level": "investigation", "kind": "absent", "question": "What was the total revenue from customers in India?", "expect": "absent"}
+{"id": "i07", "level": "investigation", "kind": "absent", "question": "How much revenue did the Unicorn Lamp product make?", "expect": "absent"}
+{"id": "i08", "level": "investigation", "kind": "absent", "question": "What was the monthly revenue in 2012?", "expect": "absent"}
+{"id": "i09", "level": "investigation", "kind": "absent", "question": "Which customers spent more than 5 million pounds in total?", "expect": "absent"}
+{"id": "i10", "level": "investigation", "kind": "absent", "question": "How many orders came from Mexico?", "expect": "absent"}

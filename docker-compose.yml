@@ -1,0 +1,86 @@
+# Autonomous Data Analyst.
+# Start ../ai-platform-infra first (docker compose up -d), then:
+#   docker compose up --build -d          -> UI http://localhost:4102 · API docs http://localhost:8102/api/docs
+# The first start downloads (checksum-verified) and loads the UCI Online Retail dataset (~2 min, once).
+name: data-analyst
+
+x-env: &env
+  DATABASE_URL: postgresql+psycopg://analyst_app:${ANALYST_DB_PASSWORD:-analyst-dev}@postgres:5432/analyst
+  READONLY_DATABASE_URL: postgresql://analyst_ro:${ANALYST_RO_PASSWORD:-analyst-ro-dev}@postgres:5432/analyst
+  LLM_MODEL: ${LLM_MODEL:-ollama_chat/qwen2.5-coder:3b}
+  SQL_LLM_MODEL: ${SQL_LLM_MODEL:-ollama_chat/qwen2.5-coder:3b}
+  LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-120}
+  LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+  LANGFUSE_PUBLIC_URL: ${LANGFUSE_PUBLIC_URL:-http://localhost:3100}
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  MAX_ROWS: ${MAX_ROWS:-500}
+  QUERY_TIMEOUT_MS: ${QUERY_TIMEOUT_MS:-5000}
+  DATASETS: ${DATASETS:-retail,chinook,northwind,pagila,bookings,bird_superhero,bird_student_club,bird_toxicology,bird_thrombosis_prediction,bird_california_schools,bird_formula_1,bird_debit_card_specializing,bird_financial}
+  MAX_AGENT_STEPS: ${MAX_AGENT_STEPS:-14}
+  MAX_QUERY_ATTEMPTS: ${MAX_QUERY_ATTEMPTS:-6}
+  AGENT_TIME_BUDGET_S: ${AGENT_TIME_BUDGET_S:-180}
+
+services:
+  analyst-migrate:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: data-analyst-api:local
+    command: ["alembic", "upgrade", "head"]
+    environment: *env
+    networks: [platform]
+    restart: "no"
+
+  analyst-load-data:                       # one-shot: no-op once the retail schema is populated
+    image: data-analyst-api:local
+    command: ["sh", "-c", "python /datasets/load_retail.py && python /datasets/load_samples.py && python /datasets/load_bird.py"]
+    environment: *env
+    volumes: ["dataset-cache:/cache"]
+    networks: [platform]
+    restart: "no"
+    depends_on:
+      analyst-migrate: { condition: service_completed_successfully }
+
+  analyst-api:
+    image: data-analyst-api:local
+    restart: unless-stopped
+    environment:
+      <<: *env
+      API_KEY: ${ANALYST_API_KEY:-dev-only-change-me}          # service-to-service only (evaluation platform)
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}                  # seeded once on first start
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-password}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}                    # true behind HTTPS
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-8}
+    ports: ["127.0.0.1:${API_PORT:-8102}:8000"]
+    networks: [default, platform]
+    depends_on:
+      analyst-load-data: { condition: service_completed_successfully }
+
+  analyst-web:
+    build: ./frontend
+    image: data-analyst-web:local
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: analyst-api:8000
+    ports: ["127.0.0.1:${WEB_PORT:-4102}:80"]
+    depends_on:
+      analyst-api: { condition: service_healthy }
+
+  e2e:
+    build: ./e2e
+    image: data-analyst-e2e:local
+    profiles: ["e2e"]
+    environment: { BASE_URL: "http://analyst-web", ADMIN_USERNAME: "${ADMIN_USERNAME:-admin}", ADMIN_PASSWORD: "${ADMIN_PASSWORD:-password}" }
+    volumes: ["./e2e/artifacts:/e2e/artifacts"]
+    depends_on:
+      analyst-web: { condition: service_healthy }
+
+networks:
+  platform:
+    name: ai-platform
+    external: true
+
+volumes:
+  dataset-cache:

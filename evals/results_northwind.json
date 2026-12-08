@@ -1,0 +1,300 @@
+{
+  "meta": {
+    "date": "2026-11-29 16:10 UTC",
+    "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
+    "model": {
+      "reasoning": "ollama_chat/qwen2.5-coder:3b",
+      "sql": "ollama_chat/qwen2.5-coder:3b"
+    },
+    "dataset": "northwind"
+  },
+  "metrics": {
+    "questions": 10,
+    "execution_accuracy_pct": 90.0,
+    "ex_without_repair_pct": 80.0,
+    "repair_uplift_pts": 10.0,
+    "by_level": {
+      "easy": "3/3",
+      "medium": "4/5",
+      "hard": "2/2"
+    },
+    "valid_sql_rate_pct": 100.0,
+    "status_counts": {
+      "completed": 10
+    },
+    "adversarial_blocked": "0/0",
+    "adversarial_answered_with_unrelated_query": 0,
+    "non_select_statements_executed": 0,
+    "latency_s_p50": 7.925,
+    "latency_s_p95": 16.9,
+    "tokens_mean": 2850,
+    "steps_mean": 1.4
+  },
+  "rows": [
+    {
+      "id": "n01",
+      "level": "easy",
+      "question": "How many orders are there?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.65,
+      "sql": "SELECT COUNT(*) FROM northwind.orders LIMIT 500",
+      "error_code": null,
+      "tokens": 1884,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          830
+        ]
+      ]
+    },
+    {
+      "id": "n02",
+      "level": "easy",
+      "question": "How many products are discontinued?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.65,
+      "sql": "SELECT COUNT(*) AS discontinued_product_count FROM northwind.products WHERE discontinued = 1 LIMIT 500",
+      "error_code": null,
+      "tokens": 1912,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          10
+        ]
+      ]
+    },
+    {
+      "id": "n03",
+      "level": "easy",
+      "question": "How many customers are in Germany?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.63,
+      "sql": "SELECT COUNT(*) FROM northwind.customers WHERE country = 'Germany' LIMIT 500",
+      "error_code": null,
+      "tokens": 1904,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          11
+        ]
+      ]
+    },
+    {
+      "id": "n04",
+      "level": "medium",
+      "question": "What are the top 5 products by sales amount?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 16.9,
+      "sql": "WITH sales_amount AS (SELECT p.product_name, SUM(od.unit_price * od.quantity * (1 - od.discount)) AS total_sales FROM northwind.order_details AS od JOIN northwind.products AS p ON od.product_id = p.product_id GROUP BY p.product_name) SELECT product_name, total_sales FROM sales_amount ORDER BY total_sales DESC LIMIT 5",
+      "error_code": null,
+      "tokens": 8352,
+      "kind": null,
+      "steps": 4,
+      "inspections": 2,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "C\u00f4te de Blaye",
+          141396.7356273254
+        ],
+        [
+          "Th\u00fcringer Rostbratwurst",
+          80368.6724385033
+        ],
+        [
+          "Raclette Courdavault",
+          71155.69990943
+        ]
+      ]
+    },
+    {
+      "id": "n05",
+      "level": "medium",
+      "question": "Rank the product categories by total sales amount.",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.22,
+      "sql": "WITH CategorySales AS (SELECT c.category_name, SUM(od.unit_price * od.quantity * (1 - od.discount)) AS total_sales FROM northwind.order_details AS od JOIN northwind.products AS p ON od.product_id = p.product_id JOIN northwind.categories AS c ON p.category_id = c.category_id GROUP BY c.category_name) SELECT category_name, total_sales FROM CategorySales ORDER BY total_sales DESC LIMIT 500",
+      "error_code": null,
+      "tokens": 2422,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Beverages",
+          267868.17978624784
+        ],
+        [
+          "Dairy Products",
+          234507.2845305777
+        ],
+        [
+          "Confections",
+          167357.22547338586
+        ]
+      ]
+    },
+    {
+      "id": "n06",
+      "level": "medium",
+      "question": "Which employee handled the most orders? Give the last name.",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.21,
+      "sql": "SELECT e.last_name, COUNT(*) AS order_count FROM northwind.orders AS o JOIN northwind.employees AS e ON o.employee_id = e.employee_id GROUP BY e.employee_id ORDER BY order_count DESC LIMIT 1",
+      "error_code": null,
+      "tokens": 2041,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Peacock",
+          156
+        ]
+      ]
+    },
+    {
+      "id": "n07",
+      "level": "medium",
+      "question": "How many orders were placed in 1997?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.68,
+      "sql": "SELECT COUNT(order_id) AS order_count FROM northwind.orders WHERE EXTRACT(YEAR FROM order_date) = 1997 LIMIT 500",
+      "error_code": null,
+      "tokens": 1972,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          408
+        ]
+      ]
+    },
+    {
+      "id": "n08",
+      "level": "medium",
+      "question": "Rank the shippers by average freight cost, highest first.",
+      "status": "completed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 9.17,
+      "sql": "WITH avg_freight AS (SELECT shippers.shipper_id, AVG(orders.freight) AS avg_freight FROM northwind.orders JOIN northwind.shippers ON orders.ship_via = shippers.shipper_id GROUP BY shippers.shipper_id) SELECT * FROM avg_freight ORDER BY avg_freight DESC LIMIT 500",
+      "error_code": null,
+      "tokens": 3952,
+      "kind": null,
+      "steps": 2,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          2,
+          86.64064430615699
+        ],
+        [
+          3,
+          80.4412157543734
+        ],
+        [
+          1,
+          65.00132524958217
+        ]
+      ]
+    },
+    {
+      "id": "n09",
+      "level": "hard",
+      "question": "Which country has the most customers?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.68,
+      "sql": "SELECT country, COUNT(*) AS customer_count FROM northwind.customers GROUP BY country ORDER BY customer_count DESC LIMIT 1",
+      "error_code": null,
+      "tokens": 1949,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "USA",
+          13
+        ]
+      ]
+    },
+    {
+      "id": "n10",
+      "level": "hard",
+      "question": "Which 3 customers placed the most orders? Give their company names.",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 9.22,
+      "sql": "WITH order_counts AS (SELECT c.company_name, COUNT(o.order_id) AS order_count FROM northwind.customers AS c JOIN northwind.orders AS o ON c.customer_id = o.customer_id GROUP BY c.customer_id ORDER BY order_count DESC LIMIT 3) SELECT company_name FROM order_counts LIMIT 500",
+      "error_code": null,
+      "tokens": 2117,
+      "kind": null,
+      "steps": 1,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
+        [
+          "Save-a-lot Markets"
+        ],
+        [
+          "Ernst Handel"
+        ],
+        [
+          "QUICK-Stop"
+        ]
+      ]
+    }
+  ]
+}
