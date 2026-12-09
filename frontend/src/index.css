@@ -100,3 +100,9 @@ body {
 }
 html[data-effects="reduced"] .thinking-caret::after, html[data-effects="reduced"] .shimmer::after, html[data-effects="reduced"] .flow-line { animation: none; }
 html[data-effects="reduced"] .glass, html[data-effects="reduced"] .glass-strong { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgb(16 24 39 / 0.96); }
+
+/* Page transition: CSS (not JS-driven), so it finishes even when the main thread is busy, and always ends visible. */
+@keyframes page-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.page-enter { animation: page-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
+html[data-effects="reduced"] .page-enter { animation: none; }

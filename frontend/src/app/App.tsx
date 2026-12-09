@@ -1,9 +1,8 @@
 import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { MotionConfig } from "framer-motion";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { ApiError, ToastProvider } from "../shared";
-import { useEffects } from "../lib/effects";
 import { AppShell } from "../ui/Shell";
 import { AuthProvider, RequireAuth } from "./auth";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -32,14 +31,14 @@ function PageLoading() {
   return <div className="space-y-4"><div className="shimmer h-8 w-64 rounded-lg bg-surface/60" /><div className="shimmer h-64 rounded-xl bg-surface/40" /></div>;
 }
 
+/** The page mounts at once and fades in with a CSS animation that always ends visible. Before, a JS exit/enter
+ *  animation (AnimatePresence mode="wait") had to finish first: with the browser busy or the tab in the background
+ *  it could stall and leave the whole page area blank. */
 function Section() {
   const location = useLocation();
-  const { reduced } = useEffects();
   const key = location.pathname.split("/").slice(0, 3).join("/");
   return (
-    <AnimatePresence mode="wait">
-      <motion.div key={key} initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? undefined : { opacity: 0, y: -6 }}
-        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+    <div key={key} className="page-enter">
         <ErrorBoundary>
           <Suspense fallback={<PageLoading />}>
             <Routes location={location}>
@@ -59,8 +58,7 @@ function Section() {
             </Routes>
           </Suspense>
         </ErrorBoundary>
-      </motion.div>
-    </AnimatePresence>
+    </div>
   );
 }
 
