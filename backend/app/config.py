@@ -29,6 +29,8 @@ class Settings(CommonSettings):
     max_agent_steps: int = 14
     max_query_attempts: int = 6
     agent_time_budget_s: float = 180.0
+    # chart agent: the model picks the chart from the valid options code lists (off: code alone decides)
+    chart_agent: bool = False   # measured: the model agreed with the rules on 30/30 eval charts (evals/chart_results_after_agent.md)
     # admin login (browser). Seeded once into the users table on first start; change ADMIN_PASSWORD for anything non-local.
     admin_username: str = "admin"
     admin_password: SecretStr = SecretStr("password")

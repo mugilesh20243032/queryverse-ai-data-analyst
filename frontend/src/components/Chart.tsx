@@ -1,18 +1,31 @@
-import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell as PieCell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Scatter,
-  ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell as PieCell, ComposedChart, LabelList, Legend, Line, LineChart, Pie, PieChart, ReferenceLine,
+  ResponsiveContainer, Scatter, ScatterChart, Tooltip, Treemap, XAxis, YAxis, ZAxis,
 } from "recharts";
 import { AnimatedCard, MetricCard, StaggeredList, cx, useToast } from "../shared";
 import { useSetChart } from "../hooks/queries";
-import { fmtDate, fmtFull, fmtNum, heatmapGrid, histogram, MAX_SERIES, OTHER, pivot, toCsv, toRecords, type Rec } from "../lib/chartData";
+import { boxStats, fmtDate, fmtFull, fmtNum, heatmapGrid, histogram, MAX_SERIES, OTHER, paretoData, pivot, toCsv, toRecords, type Rec } from "../lib/chartData";
 import type { Analysis, ChartType } from "../types/api";
 
 export const SERIES = Array.from({ length: MAX_SERIES }, (_, i) => `var(--series-${i + 1})`);
 export const CHART_LABEL: Record<ChartType, string> = {
   metric: "Numbers", bar: "Bars", hbar: "Horizontal bars", line: "Line", area: "Area", donut: "Donut", stacked_bar: "Stacked bars",
-  grouped_bar: "Grouped bars", heatmap: "Heatmap", scatter: "Scatter", histogram: "Histogram", table: "Table only",
+  grouped_bar: "Grouped bars", heatmap: "Heatmap", scatter: "Scatter", histogram: "Histogram", treemap: "Treemap", pareto: "Pareto",
+  combo: "Bar + line", bubble: "Bubble", box: "Box plot", map: "Map", table: "Table only",
 };
+/** One line per chart type: what it is good at. Shown on the switcher so a reader knows why to pick it. */
+export const CHART_HINT: Record<ChartType, string> = {
+  metric: "Single numbers, read directly", bar: "Compare values across categories", hbar: "Compare many or long-named categories",
+  line: "Change over time", area: "Change over time with volume", donut: "Shares of a whole (few parts)",
+  stacked_bar: "Totals and their parts", grouped_bar: "Compare series side by side", heatmap: "Two dimensions at once",
+  scatter: "Relationship between two measures", histogram: "How values are spread", treemap: "Shares of a whole (many parts)",
+  pareto: "How concentrated the total is (top items vs the rest)", combo: "Two measures on different scales",
+  bubble: "Three measures: x, y and size", box: "Spread and outliers per group", map: "Values by country",
+  table: "The raw rows",
+};
+const DOM_TYPES = new Set<ChartType>(["heatmap", "box", "map"]);   // drawn without Recharts (no ResponsiveContainer)
+const WorldMap = lazy(() => import("./WorldMap"));
 const human = (c: string) => c.replaceAll("_", " ");
 const tip = {
   contentStyle: { background: "rgb(var(--surface))", border: "1px solid rgb(var(--line))", borderRadius: 8, fontSize: 12 },
@@ -24,7 +37,7 @@ const grid = <CartesianGrid stroke="var(--chart-grid)" vertical={false} />;
 export function normaliseType(t: string | undefined): ChartType {
   if (t === "pie") return "donut";
   if (t === "metrics") return "metric";
-  return (t as ChartType) ?? "table";
+  return t && t in CHART_LABEL ? (t as ChartType) : "table";
 }
 
 function download(name: string, blob: Blob) {
@@ -38,7 +51,7 @@ function download(name: string, blob: Blob) {
 
 /** Serialise the chart's SVG with CSS variables resolved (an exported image can't see the page's stylesheet). */
 export async function exportPng(root: HTMLElement, name: string) {
-  const svg = root.querySelector("svg.recharts-surface") as SVGSVGElement | null;
+  const svg = root.querySelector("svg.recharts-surface, svg[data-export]") as SVGSVGElement | null;
   if (!svg) throw new Error("This chart type can't be exported as an image; download the CSV instead.");
   const css = getComputedStyle(document.documentElement);
   const markup = new XMLSerializer().serializeToString(svg).replace(/var\((--[\w-]+)\)/g, (_, v: string) => css.getPropertyValue(v).trim() || "#888");
@@ -115,6 +128,59 @@ function Heatmap({ data, x, y, v }: { data: Rec[]; x: string; y: string; v: stri
   );
 }
 
+function BoxPlot({ data, x, ys, mode }: { data: Rec[]; x?: string; ys: string[]; mode: "raw" | "quartiles" }) {
+  const boxes = useMemo(() => boxStats(data, x, ys, mode).slice(0, 20), [data, x, ys, mode]);
+  if (!boxes.length) return <p className="text-sm text-muted">No numeric values to summarise.</p>;
+  const lo = Math.min(...boxes.map((b) => b.min)), hi = Math.max(...boxes.map((b) => b.max));
+  const pos = (v: number) => `${hi === lo ? 50 : ((v - lo) / (hi - lo)) * 100}%`;
+  const what = human(mode === "raw" ? ys[0] : ys.find((c) => /median|p50/i.test(c)) ?? ys[0]);
+  return (
+    <div className="flex h-full flex-col gap-1.5 overflow-auto text-xs" role="list" aria-label={`Spread of ${what}${x ? ` by ${human(x)}` : ""}`}>
+      {boxes.map((b) => (
+        <div key={b.group} role="listitem" className="grid grid-cols-[minmax(5rem,12rem)_1fr] items-center gap-3"
+          aria-label={`${b.group}: min ${fmtFull(b.min)}, median ${fmtFull(b.median)}, max ${fmtFull(b.max)}`}>
+          <span className="truncate text-right text-muted" title={b.group}>{b.group}{b.n ? ` (${b.n})` : ""}</span>
+          <div className="relative h-6" title={`min ${fmtFull(b.min)} · q1 ${fmtFull(b.q1)} · median ${fmtFull(b.median)} · q3 ${fmtFull(b.q3)} · max ${fmtFull(b.max)}`}>
+            <span className="absolute top-1/2 h-px bg-[var(--chart-axis)]" style={{ left: pos(b.min), width: `calc(${pos(b.max)} - ${pos(b.min)})` }} />
+            <span className="absolute top-1 bottom-1 rounded-sm border" style={{ left: pos(b.q1), width: `max(2px, calc(${pos(b.q3)} - ${pos(b.q1)}))`, background: "color-mix(in oklab, var(--series-1) 35%, transparent)", borderColor: "var(--series-1)" }} />
+            <span className="absolute top-0.5 bottom-0.5 w-0.5 bg-ink" style={{ left: pos(b.median) }} />
+          </div>
+        </div>
+      ))}
+      <div className="grid grid-cols-[minmax(5rem,12rem)_1fr] gap-3 text-muted">
+        <span />
+        <span className="flex justify-between"><span>{fmtNum(lo)}</span><span>{what}: whiskers min–max, box middle half, line median</span><span>{fmtNum(hi)}</span></span>
+      </div>
+    </div>
+  );
+}
+
+/** Which columns a point chart plots: a numeric x, or the first two measures when x is a label. */
+function pointAxes(a: Analysis, x: string, ys: string[]) {
+  const numeric = (col: string) => ["int", "float", "numeric"].includes(a.column_types[a.columns.indexOf(col)] ?? "");
+  if (numeric(x)) return { px: x, py: ys.find((y) => y !== x) ?? ys[0], label: a.chart?.label };
+  return { px: ys[0], py: ys[1] ?? ys[0], label: a.chart?.label ?? x };
+}
+
+const pctCol = (c: string) => /(^|_)(pct|percent|percentage|share|ratio)($|_)/i.test(c);
+function axisFmt(col: string | undefined, records: Rec[]) {
+  if (!col || !pctCol(col)) return fmtNum;
+  const max = Math.max(...records.map((r) => Math.abs(Number(r[col]) || 0)));
+  return (v: unknown) => `${fmtNum(typeof v === "number" && max <= 1.5 ? Math.round(v * 1000) / 10 : v)}%`;
+}
+
+function TreeTile(props: { x?: number; y?: number; width?: number; height?: number; name?: string; index?: number; value?: number }) {
+  const { x = 0, y = 0, width = 0, height = 0, name = "", index = 0, value } = props;
+  const fits = width > 60 && height > 28;
+  return (
+    <g>
+      <rect x={x} y={y} width={width} height={height} fill={SERIES[index % SERIES.length]} stroke="rgb(var(--surface))" strokeWidth={2} rx={3} />
+      {fits && <text x={x + 6} y={y + 16} fontSize={12} fill="#fff" fontWeight={600}>{name.length > width / 7 ? `${name.slice(0, Math.max(3, Math.floor(width / 7) - 1))}…` : name}</text>}
+      {fits && height > 44 && <text x={x + 6} y={y + 32} fontSize={11} fill="#fff" opacity={0.85}>{fmtNum(value)}</text>}
+    </g>
+  );
+}
+
 export function Plot({ type, a, records }: { type: ChartType; a: Analysis; records: Rec[] }): ReactNode {
   const c = a.chart!;
   const x = c.x ?? a.columns[0];
@@ -142,6 +208,47 @@ export function Plot({ type, a, records }: { type: ChartType; a: Analysis; recor
       </Chart>
     );
   }
+  if (type === "treemap") {
+    const y = ys[0];
+    const tiles = foldTop(records, x, y, 30).map((r) => ({ name: String(r[x] ?? "(none)"), size: Number(r[y]) || 0 }));
+    return (
+      <Treemap data={tiles} dataKey="size" nameKey="name" content={<TreeTile />} isAnimationActive={false}>
+        <Tooltip {...tip} formatter={(v: unknown) => [fmtFull(v), human(y)]} />
+      </Treemap>
+    );
+  }
+  if (type === "pareto") {
+    const y = ys[0];
+    const rows = paretoData(records, x, y);
+    return (
+      <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 4, bottom: rows.length > 8 ? 56 : 4 }}>
+        {grid}
+        <XAxis dataKey={x} {...axis} interval={0} angle={rows.length > 8 ? -35 : 0} textAnchor={rows.length > 8 ? "end" : "middle"} tickFormatter={xFmt} height={rows.length > 8 ? 70 : 30} />
+        <YAxis yAxisId="v" {...axis} tickFormatter={fmtNum} width={64} axisLine={false} />
+        <YAxis yAxisId="p" orientation="right" domain={[0, 100]} {...axis} tickFormatter={(v: number) => `${v}%`} width={44} axisLine={false} />
+        <Tooltip {...tip} formatter={(v: unknown, n: unknown) => (n === "cumulative_pct" ? [`${v}%`, "cumulative share"] : [fmtFull(v), human(String(n))])} labelFormatter={(l: unknown) => xFmt(l)} cursor={{ fill: "rgb(var(--surface-2))" }} />
+        <ReferenceLine yAxisId="p" y={80} stroke="var(--chart-axis)" strokeDasharray="4 4" label={{ value: "80%", position: "insideTopRight", fill: "rgb(var(--muted))", fontSize: 11 }} />
+        <Bar yAxisId="v" dataKey={y} name={y} fill={SERIES[0]} radius={[4, 4, 0, 0]} animationDuration={500} />
+        <Line yAxisId="p" dataKey="cumulative_pct" name="cumulative_pct" stroke={SERIES[1]} strokeWidth={2} dot={{ r: 2.5, strokeWidth: 0, fill: SERIES[1] }} animationDuration={500} />
+      </ComposedChart>
+    );
+  }
+  if (type === "combo" && ys.length >= 2) {
+    const [left, right] = ys;
+    return (
+      <ComposedChart data={records} margin={{ top: 8, right: 8, left: 4, bottom: !xTemporal && many ? 56 : 4 }}>
+        {grid}
+        <XAxis dataKey={x} {...axis} tickFormatter={xFmt} minTickGap={xTemporal ? 16 : 0} interval={xTemporal ? "preserveStartEnd" : 0}
+          angle={!xTemporal && many ? -35 : 0} textAnchor={!xTemporal && many ? "end" : "middle"} height={!xTemporal && many ? 70 : 30} />
+        <YAxis yAxisId="l" {...axis} tickFormatter={axisFmt(left, records)} width={64} axisLine={false} stroke={SERIES[0]} />
+        <YAxis yAxisId="r" orientation="right" {...axis} tickFormatter={axisFmt(right, records)} width={56} axisLine={false} stroke={SERIES[1]} />
+        <Tooltip {...tip} formatter={(v: unknown, n: unknown) => [fmtFull(v), human(String(n))]} labelFormatter={(l: unknown) => xFmt(l)} cursor={{ fill: "rgb(var(--surface-2))" }} />
+        <Legend wrapperStyle={{ fontSize: 12, color: "rgb(var(--muted))" }} formatter={(v: string) => `${human(v)} (${v === left ? "left" : "right"} axis)`} />
+        <Bar yAxisId="l" dataKey={left} name={left} fill={SERIES[0]} radius={[4, 4, 0, 0]} animationDuration={500} />
+        <Line yAxisId="r" dataKey={right} name={right} type="monotone" stroke={SERIES[1]} strokeWidth={2} dot={records.length <= 24 ? { r: 3, strokeWidth: 0, fill: SERIES[1] } : false} animationDuration={500} />
+      </ComposedChart>
+    );
+  }
   if (type === "donut") {
     const y = ys[0];
     const slices = foldTop(records, x, y);
@@ -155,16 +262,31 @@ export function Plot({ type, a, records }: { type: ChartType; a: Analysis; recor
       </PieChart>
     );
   }
-  if (type === "scatter") {
-    const y = ys[0];
+  if (type === "scatter" || type === "bubble") {
+    const { px, py, label } = pointAxes(a, x, ys);
+    const size = type === "bubble" ? c.size ?? ys.find((y) => y !== px && y !== py) : undefined;
+    const sizes = size ? records.map((r) => Number(r[size]) || 0) : [];
     return (
-      <ScatterChart margin={{ top: 8, right: 16, left: 4, bottom: 16 }}>
+      <ScatterChart margin={{ top: 12, right: 24, left: 4, bottom: 20 }}>
         <CartesianGrid stroke="var(--chart-grid)" />
-        <XAxis type="number" dataKey={x} name={human(x)} {...axis} tickFormatter={fmtNum} label={{ value: human(x), position: "insideBottom", offset: -8, fill: "rgb(var(--muted))", fontSize: 12 }} />
-        <YAxis type="number" dataKey={y} name={human(y)} {...axis} tickFormatter={fmtNum} width={64} />
-        <ZAxis range={[64, 64]} />
-        <Tooltip {...tip} formatter={(v: unknown) => fmtFull(v)} cursor={{ strokeDasharray: "3 3" }} />
-        <Scatter data={records} fill={SERIES[0]} fillOpacity={0.75} stroke="rgb(var(--surface))" strokeWidth={1} />
+        <XAxis type="number" dataKey={px} name={human(px)} {...axis} tickFormatter={axisFmt(px, records)} label={{ value: human(px), position: "insideBottom", offset: -12, fill: "rgb(var(--muted))", fontSize: 12 }} />
+        <YAxis type="number" dataKey={py} name={human(py)} {...axis} tickFormatter={axisFmt(py, records)} width={64}
+          label={{ value: human(py), angle: -90, position: "insideLeft", fill: "rgb(var(--muted))", fontSize: 12 }} />
+        {size ? <ZAxis type="number" dataKey={size} name={human(size)} range={[40, 900]} domain={[Math.min(...sizes), Math.max(...sizes)]} /> : <ZAxis range={[64, 64]} />}
+        <Tooltip {...tip} cursor={{ strokeDasharray: "3 3" }}
+          content={({ payload }) => {
+            const r = payload?.[0]?.payload as Rec | undefined;
+            if (!r) return null;
+            return (
+              <div style={tip.contentStyle} className="px-2.5 py-1.5">
+                {label && <div style={tip.labelStyle}>{String(r[label] ?? "")}</div>}
+                {[px, py, ...(size ? [size] : [])].map((k) => <div key={k} style={tip.itemStyle}>{human(k)}: {fmtFull(r[k])}</div>)}
+              </div>
+            );
+          }} />
+        <Scatter data={records} fill={SERIES[0]} fillOpacity={type === "bubble" ? 0.55 : 0.75} stroke="rgb(var(--surface))" strokeWidth={1}>
+          {label && records.length <= 30 && <LabelList dataKey={label} position="top" fontSize={10} fill="rgb(var(--muted))" formatter={(v: unknown) => { const s = String(v ?? ""); return s.length > 16 ? `${s.slice(0, 15)}…` : s; }} />}
+        </Scatter>
       </ScatterChart>
     );
   }
@@ -209,6 +331,18 @@ export function Plot({ type, a, records }: { type: ChartType; a: Analysis; recor
   );
 }
 
+/** The plot area for any chart type: Recharts types inside a ResponsiveContainer, the rest drawn as plain DOM/SVG. */
+export function ChartBody({ type, a, records }: { type: ChartType; a: Analysis; records: Rec[] }) {
+  const c = a.chart!;
+  const x = c.x ?? a.columns[0];
+  if (type === "box") return <BoxPlot data={records} x={c.x && c.x !== (c.y ?? [])[0] ? c.x : undefined} ys={c.y ?? []} mode={c.box ?? "raw"} />;
+  if (type === "map" && c.y?.[0]) {
+    return <Suspense fallback={<div className="shimmer h-full rounded-lg bg-surface-2" />}><WorldMap data={records} x={x} y={c.y[0]} /></Suspense>;
+  }
+  if (DOM_TYPES.has(type)) return <Plot type={type} a={a} records={records} />;
+  return <ResponsiveContainer width="100%" height="100%">{Plot({ type, a, records }) as ReactElement}</ResponsiveContainer>;
+}
+
 export function ChartView({ a, persist = true }: { a: Analysis; persist?: boolean }) {
   const initial = normaliseType(a.chart?.type);
   const [type, setType] = useState<ChartType>(initial);
@@ -229,7 +363,7 @@ export function ChartView({ a, persist = true }: { a: Analysis; persist?: boolea
       {alts.length > 1 && (
         <div role="radiogroup" aria-label="Chart type" className="inline-flex flex-wrap rounded-md border border-line bg-surface-2 p-0.5">
           {alts.map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => choose(t)}
+            <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => choose(t)} title={CHART_HINT[t]}
               className={cx("rounded px-2.5 py-1 text-xs font-medium transition-colors", type === t ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink")}>
               {CHART_LABEL[t]}
             </button>
@@ -238,7 +372,7 @@ export function ChartView({ a, persist = true }: { a: Analysis; persist?: boolea
       )}
       <button type="button" className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-ink"
         onClick={() => download(`${name}.csv`, new Blob([toCsv(a.columns, a.rows)], { type: "text/csv;charset=utf-8" }))}>CSV</button>
-      {!["metric", "heatmap", "table"].includes(type) && (
+      {!["metric", "heatmap", "box", "table"].includes(type) && (
         <button type="button" className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-ink"
           onClick={() => ref.current && exportPng(ref.current, name).catch((e: Error) => toast({ tone: "danger", title: "Export failed", body: e.message }))}>PNG</button>
       )}
@@ -258,21 +392,33 @@ export function ChartView({ a, persist = true }: { a: Analysis; persist?: boolea
   }
   const ys = a.chart.y ?? [];
   const title = type === "table" ? "Result" : `${ys.map(human).join(", ")}${a.chart.x && type !== "histogram" ? ` by ${human(a.chart.x)}` : ""}${a.chart.series && type !== "donut" ? ` and ${human(a.chart.series)}` : ""}`;
-  const height = type === "hbar" ? Math.min(560, Math.max(260, records.length * 28 + 40)) : type === "heatmap" ? Math.max(240, (new Set(records.map((r) => r[a.chart!.series!]))).size * 30 + 70) : 320;
+  const groups = (col: string | undefined) => (col ? new Set(records.map((r) => r[col])).size : 1);
+  const height = type === "hbar" ? Math.min(560, Math.max(260, records.length * 28 + 40))
+    : type === "heatmap" ? Math.max(240, groups(a.chart.series) * 30 + 70)
+    : type === "box" ? Math.min(600, Math.max(160, Math.min(20, groups(a.chart.box === "raw" ? a.chart.x : undefined) || records.length) * 32 + 50))
+    : type === "map" ? 440 : ["treemap", "bubble", "pareto"].includes(type) ? 360 : 320;
+  const why = type === initial ? a.chart.reason : `${CHART_LABEL[type]}: ${CHART_HINT[type].toLowerCase()}.`;
   return (
     <figure className="rounded-lg border border-line bg-surface shadow-sm">
       <figcaption className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div className="min-w-0">
           <div className="text-sm font-semibold">{title}</div>
+          {why && type !== "table" && (
+            <div className="text-xs text-muted" data-testid="chart-reason">
+              {why}
+              {type === initial && a.chart.picked_by === "agent" && (
+                <span className="ml-1.5 rounded border border-line px-1 py-px text-[10px] uppercase tracking-wide"
+                  title={a.chart.rule_choice ? `The rules suggested ${CHART_LABEL[normaliseType(a.chart.rule_choice)]}` : undefined}>chart agent</span>
+              )}
+            </div>
+          )}
           {a.truncated && <div className="text-xs text-muted">Showing the first {a.row_count} rows only (row limit reached)</div>}
         </div>
         {actions}
       </figcaption>
       {type === "table" ? <p className="px-4 py-6 text-sm text-muted">Chart hidden. The full result is in the table below.</p> : (
         <div ref={ref} className="p-3" style={{ height }} data-chart-type={type}>
-          {type === "heatmap" ? <Plot type={type} a={a} records={records} /> : (
-            <ResponsiveContainer width="100%" height="100%">{Plot({ type, a, records }) as ReactElement}</ResponsiveContainer>
-          )}
+          <ChartBody type={type} a={a} records={records} />
         </div>
       )}
     </figure>

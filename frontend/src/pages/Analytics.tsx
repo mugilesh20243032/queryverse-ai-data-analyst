@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { BarChart3, Download, ImageDown, Maximize2, Minimize2 } from "lucide-react";
-import { ResponsiveContainer } from "recharts";
 import { useNavigate, useParams } from "react-router-dom";
 import { cx, ErrorState, useToast } from "../shared";
-import { exportPng, Plot } from "../components/Chart";
+import { ChartBody, exportPng } from "../components/Chart";
 import { useAnalysis, useRecent } from "../hooks/queries";
 import { toCsv, toRecords } from "../lib/chartData";
 import type { Analysis, ChartType } from "../types/api";
@@ -14,7 +13,10 @@ const NUM = new Set(["int", "float", "numeric"]);
 const TYPES: { value: ChartType; label: string }[] = [
   { value: "bar", label: "Bar" }, { value: "hbar", label: "H-bar" }, { value: "line", label: "Line" }, { value: "area", label: "Area" },
   { value: "donut", label: "Pie" }, { value: "scatter", label: "Scatter" }, { value: "stacked_bar", label: "Stacked" },
+  { value: "treemap", label: "Treemap" }, { value: "pareto", label: "Pareto" }, { value: "combo", label: "Bar + line" },
+  { value: "bubble", label: "Bubble" }, { value: "box", label: "Box" }, { value: "map", label: "Map" },
 ];
+const GEO = /(^|_)(country|countries|nation)(_name)?$/i;
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -46,11 +48,19 @@ function Builder({ a }: { a: Analysis }) {
     return () => document.removeEventListener("fullscreenchange", on);
   }, []);
 
-  const scatterX = type === "scatter" ? (NUM.has(a.column_types[a.columns.indexOf(x)]) ? x : nums[0]) : x;
+  const pointType = type === "scatter" || type === "bubble";
+  const scatterX = pointType ? (NUM.has(a.column_types[a.columns.indexOf(x)]) ? x : nums[0]) : x;
   const problem = !ys.length ? "Pick at least one numeric measure." : type === "scatter" && nums.length < 2 ? "A scatter plot needs two numeric columns."
-    : type === "donut" && (ys.length > 1 || series) ? "A pie shows one measure without series." : (type === "stacked_bar" && !series && ys.length < 2) ? "Stacked bars need a series or several measures." : null;
-  const configured = useMemo<Analysis>(() => ({ ...a, chart: { type, x: scatterX, y: type === "scatter" ? [ys.find((y) => y !== scatterX) ?? ys[0]] : ys, series: series || undefined } }),
-    [a, type, scatterX, ys, series]);
+    : type === "bubble" && nums.length < 3 ? "A bubble chart needs three numeric columns (x, y and size)."
+    : ["donut", "treemap", "pareto"].includes(type) && (ys.length > 1 || series) ? "This chart shows one measure without series."
+    : type === "combo" && ys.length !== 2 ? "Bar + line needs exactly two measures (bar on the left axis, line on the right)."
+    : type === "map" && !GEO.test(x) ? "A map needs a country column on the X axis."
+    : (type === "stacked_bar" && !series && ys.length < 2) ? "Stacked bars need a series or several measures." : null;
+  const configured = useMemo<Analysis>(() => {
+    const py = ys.find((y) => y !== scatterX) ?? ys[0];
+    const size = type === "bubble" ? nums.find((n) => n !== scatterX && n !== py) : undefined;
+    return { ...a, chart: { type, x: scatterX, y: pointType ? [py] : ys, series: series || undefined, size, box: "raw", label: pointType ? dims[0] : undefined } };
+  }, [a, type, scatterX, ys, series, pointType, nums, dims]);
   const records = useMemo(() => toRecords(a.columns, a.rows), [a.columns, a.rows]);
   const name = (a.standalone_question || a.question).slice(0, 50).replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "chart";
   const sel = "ring-focus h-9 w-full rounded-lg border hairline bg-bg/60 px-2.5 text-sm text-ink";
@@ -64,7 +74,7 @@ function Builder({ a }: { a: Analysis }) {
               <button key={t.value} type="button" aria-pressed={type === t.value} onClick={() => setType(t.value)}
                 className={cx("ring-focus rounded-lg border px-2.5 py-1.5 text-xs transition-colors", type === t.value ? "border-accent/50 bg-accent/15 text-ink" : "hairline text-muted hover:text-ink")}>{t.label}</button>
             ))}</div></div>
-          <label className="block"><span className="mb-1.5 block text-xs font-medium text-muted">{type === "scatter" ? "X (numeric)" : "X axis / category"}</span>
+          <label className="block"><span className="mb-1.5 block text-xs font-medium text-muted">{pointType ? "X (numeric)" : type === "box" ? "Group by" : "X axis / category"}</span>
             <select className={sel} value={x} onChange={(e) => setX(e.target.value)}>{a.columns.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
           <fieldset><legend className="mb-1.5 text-xs font-medium text-muted">Measures (numeric)</legend>
             {nums.length ? nums.map((c) => (
@@ -80,8 +90,8 @@ function Builder({ a }: { a: Analysis }) {
       </GlassCard>
       <div ref={box} className={cx("glass flex flex-col overflow-hidden rounded-xl", full && "rounded-none bg-bg p-4")}>
         <header className="flex flex-wrap items-center gap-2 border-b hairline px-4 py-3">
-          <h2 className="min-w-0 flex-1 truncate font-display text-[15px] font-semibold">{ys.join(", ").replaceAll("_", " ") || "—"}{x && type !== "scatter" ? ` by ${x.replaceAll("_", " ")}` : ""}</h2>
-          <Btn size="sm" icon={<ImageDown className="h-3.5 w-3.5" />} disabled={!!problem}
+          <h2 className="min-w-0 flex-1 truncate font-display text-[15px] font-semibold">{ys.join(", ").replaceAll("_", " ") || "—"}{x && !pointType ? ` by ${x.replaceAll("_", " ")}` : ""}</h2>
+          <Btn size="sm" icon={<ImageDown className="h-3.5 w-3.5" />} disabled={!!problem || type === "box"}
             onClick={() => box.current && exportPng(box.current, name).catch((e: Error) => toast({ tone: "danger", title: "Export failed", body: e.message }))}>PNG</Btn>
           <Btn size="sm" icon={<Download className="h-3.5 w-3.5" />} onClick={() => download(`${name}.csv`, toCsv(a.columns, a.rows))}>CSV</Btn>
           <Btn size="sm" variant="ghost" icon={full ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -90,7 +100,7 @@ function Builder({ a }: { a: Analysis }) {
         <motion.div key={`${type}-${x}-${ys.join()}-${series}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}
           className={cx("p-4", full ? "flex-1" : "h-[460px]")}>
           {problem ? <Empty title="Adjust the configuration">{problem}</Empty> : (
-            <ResponsiveContainer width="100%" height="100%">{Plot({ type, a: configured, records }) as ReactElement}</ResponsiveContainer>
+            <ChartBody type={type} a={configured} records={records} />
           )}
         </motion.div>
       </div>

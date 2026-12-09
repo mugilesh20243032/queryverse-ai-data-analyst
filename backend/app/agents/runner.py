@@ -98,10 +98,20 @@ class AnalysisRunner:
             used = re.findall(rf"\b{re.escape(self.deps.catalog.schema)}\.(\w+)", final.get("sql_to_run") or "")
             a.tables_used = sorted({t.lower() for t in used if t.lower() in self.deps.catalog.tables})
             a.total_ms = int((time.perf_counter() - t0) * 1000)
+            # the outcome decides first (the agent may end in "not in the data" after a turn classified as a question)
+            if outcome == "needs_clarification":
+                a.answer_type = "vague" if final.get("error_code") == "vague" else "not_in_data"
+            elif outcome == "completed":
+                a.answer_type = final.get("answer_type") if final.get("answer_type") in ("answer", "why") else "answer"
+            else:
+                a.answer_type = None
+            a.notice = final.get("notice") if outcome == "completed" else None
+            a.suggestions = list(final.get("suggestions") or [])
             if outcome == "completed":
                 a.sql, a.columns, a.column_types, a.rows = final.get("sql_to_run"), r["columns"], r["types"], r["rows"]
-                a.row_count, a.truncated, a.query_ms, a.chart = r["row_count"], r["truncated"], r["duration_ms"], r["chart"]
-                a.summary, a.key_findings, a.summary_source = r["summary"], r["key_findings"], r["summary_source"]
+                a.row_count, a.truncated, a.query_ms = r.get("row_count", len(r["rows"])), r.get("truncated", False), r.get("duration_ms")
+                a.chart = r.get("chart") or {"type": "table", "alternatives": ["table"]}
+                a.summary, a.key_findings, a.summary_source = r.get("summary"), r.get("key_findings") or [], r.get("summary_source")
                 a.explanation = draft.get("explanation") or a.explanation
                 a.assumptions = draft.get("assumptions") or a.assumptions
                 if a.checks and r["rows"]:

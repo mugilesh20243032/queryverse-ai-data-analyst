@@ -1,13 +1,19 @@
 // Mirrors backend/app/schemas/api.py
 export type AnalysisStatus = "queued" | "running" | "completed" | "needs_clarification" | "rejected_unsafe" | "failed";
 
-export type ChartType = "metric" | "bar" | "hbar" | "line" | "area" | "donut" | "stacked_bar" | "grouped_bar" | "heatmap" | "scatter" | "histogram" | "table";
+export type ChartType = "metric" | "bar" | "hbar" | "line" | "area" | "donut" | "stacked_bar" | "grouped_bar" | "heatmap" | "scatter" | "histogram"
+  | "treemap" | "pareto" | "combo" | "bubble" | "box" | "map" | "table";
 
 export interface Chart {
   type: ChartType | "metrics" | "pie";      // "metrics"/"pie" only in answers saved before v2
   x?: string; y?: string[]; series?: string; alternatives?: ChartType[];
   value?: string; values?: string[]; requested_unavailable?: string;
+  /** why this chart fits the data and question; size = bubble radius column; label = point labels; box = how to read box data */
+  reason?: string; intent?: string; size?: string; label?: string; box?: "raw" | "quartiles";
+  picked_by?: "agent" | "rules"; rule_choice?: ChartType;
 }
+
+export type AnswerType = "answer" | "why" | "vague" | "not_in_data";
 
 export interface Attempt { stage: string; sql: string; rule?: string; error?: string }
 
@@ -38,6 +44,7 @@ export interface Analysis {
   chart: Chart | null; summary: string | null; key_findings: string[]; summary_source?: "model" | "computed" | null;
   steps: AgentStep[]; checks: Check[]; investigation: Diagnosis | null;
   error: string | null; error_code: string | null;
+  answer_type?: AnswerType | null; notice?: string | null; suggestions?: string[];
   query_ms: number | null; total_ms: number | null; model: string | null; prompt_tokens: number; completion_tokens: number;
   trace_url: string | null; feedback_rating: 1 | -1 | null; feedback_comment: string | null; created_at: string;
 }

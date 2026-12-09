@@ -29,6 +29,12 @@ class FollowUp(BaseModel):
     standalone_question: str = Field(max_length=600, description="The new message rewritten as a complete question on its own")
 
 
+class ChartPick(BaseModel):
+    thought: str = Field(default="", max_length=400)
+    chart: str = Field(max_length=20)
+    reason: str = Field(default="", max_length=200)
+
+
 class ResultSummary(BaseModel):
     summary: str = Field(max_length=600)
     key_findings: list[str] = Field(default_factory=list, max_length=4)

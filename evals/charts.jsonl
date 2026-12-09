@@ -1,0 +1,30 @@
+{"id": "V1", "dataset": "retail", "q": "Monthly revenue in 2011", "intent": "trend", "ok": ["line", "area", "combo"]}
+{"id": "V2", "dataset": "retail", "q": "Number of invoices per month in 2011", "intent": "trend", "ok": ["line", "area"]}
+{"id": "V3", "dataset": "retail", "q": "Monthly revenue and number of orders in 2011", "intent": "two_measures", "ok": ["combo"]}
+{"id": "V4", "dataset": "retail", "q": "Top 10 products by quantity sold", "intent": "ranking", "ok": ["hbar", "bar", "pareto"]}
+{"id": "V5", "dataset": "retail", "q": "Revenue by country", "intent": "geography", "ok": ["map", "hbar", "treemap"]}
+{"id": "V6", "dataset": "retail", "q": "What share of revenue does each of the top 5 countries outside the UK have?", "intent": "share", "ok": ["donut", "treemap", "pareto"]}
+{"id": "V7", "dataset": "retail", "q": "Distribution of invoice totals", "intent": "distribution", "ok": ["histogram", "box"]}
+{"id": "V8", "dataset": "retail", "q": "Revenue by weekday and hour of day", "intent": "two_dimensions", "ok": ["heatmap"]}
+{"id": "V9", "dataset": "retail", "q": "Monthly revenue in 2011 for the top 3 countries outside the UK", "intent": "trend_by_group", "ok": ["line", "area", "stacked_bar"]}
+{"id": "V10", "dataset": "retail", "q": "Total revenue in 2011", "intent": "kpi", "ok": ["metric"]}
+{"id": "V11", "dataset": "retail", "q": "How concentrated is revenue across the top 20 products?", "intent": "concentration", "ok": ["pareto", "hbar"]}
+{"id": "V12", "dataset": "retail", "q": "For the top 50 products, average unit price versus total quantity sold", "intent": "relationship", "ok": ["scatter", "bubble"]}
+{"id": "V13", "dataset": "retail", "q": "Number of customers per country", "intent": "geography", "ok": ["map", "hbar", "treemap"]}
+{"id": "V14", "dataset": "retail", "q": "Average order value by month in 2011", "intent": "trend", "ok": ["line", "area"]}
+{"id": "V15", "dataset": "chinook", "q": "Number of tracks per genre", "intent": "ranking", "ok": ["hbar", "bar", "treemap"]}
+{"id": "V16", "dataset": "chinook", "q": "Revenue per month", "intent": "trend", "ok": ["line", "area"]}
+{"id": "V17", "dataset": "chinook", "q": "Share of revenue by media type", "intent": "share", "ok": ["donut", "treemap"]}
+{"id": "V18", "dataset": "chinook", "q": "Track length versus unit price for all tracks", "intent": "relationship", "ok": ["scatter", "bubble"]}
+{"id": "V19", "dataset": "chinook", "q": "Distribution of track lengths in minutes", "intent": "distribution", "ok": ["histogram", "box"]}
+{"id": "V20", "dataset": "chinook", "q": "Track length distribution by genre", "intent": "distribution_by_group", "ok": ["box"]}
+{"id": "V21", "dataset": "chinook", "q": "Revenue by billing country", "intent": "geography", "ok": ["map", "hbar", "treemap"]}
+{"id": "V22", "dataset": "chinook", "q": "Number of invoices and total revenue per year", "intent": "two_measures", "ok": ["combo"]}
+{"id": "V23", "dataset": "chinook", "q": "Number of customers per sales support agent", "intent": "ranking", "ok": ["bar", "hbar", "donut"]}
+{"id": "V24", "dataset": "northwind", "q": "Number of orders per month in 1997", "intent": "trend", "ok": ["line", "area"]}
+{"id": "V25", "dataset": "northwind", "q": "Revenue share by product category", "intent": "share", "ok": ["donut", "treemap"]}
+{"id": "V26", "dataset": "northwind", "q": "Distribution of freight costs", "intent": "distribution", "ok": ["histogram", "box"]}
+{"id": "V27", "dataset": "northwind", "q": "Number of orders by ship country", "intent": "geography", "ok": ["map", "hbar"]}
+{"id": "V28", "dataset": "northwind", "q": "Revenue by category and year", "intent": "two_dimensions", "ok": ["grouped_bar", "stacked_bar", "heatmap", "line"]}
+{"id": "V29", "dataset": "northwind", "q": "How many products does each supplier provide?", "intent": "ranking", "ok": ["hbar", "treemap", "bar"]}
+{"id": "V30", "dataset": "northwind", "q": "Freight cost versus order value for each order", "intent": "relationship", "ok": ["scatter", "bubble"]}

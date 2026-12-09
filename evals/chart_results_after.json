@@ -1,0 +1,876 @@
+{
+ "meta": {
+  "date": "2026-12-09 14:15 UTC",
+  "label": "after",
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "cases": 30,
+  "completed": 30,
+  "default_fits": 80.0,
+  "right_offered": 80.0,
+  "options_mean": 4.3,
+  "chart_types_used": [
+   "bar",
+   "combo",
+   "donut",
+   "hbar",
+   "heatmap",
+   "histogram",
+   "line",
+   "map",
+   "metric",
+   "scatter",
+   "table"
+  ],
+  "by_intent": {
+   "concentration": "0/1",
+   "distribution": "2/3",
+   "distribution_by_group": "0/1",
+   "geography": "4/4",
+   "kpi": "1/1",
+   "ranking": "4/4",
+   "relationship": "1/3",
+   "share": "3/3",
+   "trend": "5/5",
+   "trend_by_group": "0/1",
+   "two_dimensions": "2/2",
+   "two_measures": "2/2"
+  }
+ },
+ "rows": [
+  {
+   "id": "V1",
+   "dataset": "retail",
+   "q": "Monthly revenue in 2011",
+   "intent": "trend",
+   "ok": [
+    "line",
+    "area",
+    "combo"
+   ],
+   "status": "completed",
+   "chart": "line",
+   "alternatives": [
+    "line",
+    "area",
+    "bar",
+    "table"
+   ],
+   "chart_reason": "Line: shows how the values change over time (the question asks about change over time).",
+   "columns": [
+    "month",
+    "revenue_gbp"
+   ],
+   "row_count": 12,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 10.3
+  },
+  {
+   "id": "V2",
+   "dataset": "retail",
+   "q": "Number of invoices per month in 2011",
+   "intent": "trend",
+   "ok": [
+    "line",
+    "area"
+   ],
+   "status": "completed",
+   "chart": "line",
+   "alternatives": [
+    "line",
+    "area",
+    "bar",
+    "table"
+   ],
+   "chart_reason": "Line: shows how the values change over time (the question asks about change over time).",
+   "columns": [
+    "month",
+    "invoice_count"
+   ],
+   "row_count": 12,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.1
+  },
+  {
+   "id": "V3",
+   "dataset": "retail",
+   "q": "Monthly revenue and number of orders in 2011",
+   "intent": "two_measures",
+   "ok": [
+    "combo"
+   ],
+   "status": "completed",
+   "chart": "combo",
+   "alternatives": [
+    "combo",
+    "line",
+    "bar",
+    "table"
+   ],
+   "chart_reason": "Bars + line: two measures on different scales, each on its own axis (the question asks about change over time).",
+   "columns": [
+    "month",
+    "total_revenue_gbp",
+    "order_count"
+   ],
+   "row_count": 12,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 8.3
+  },
+  {
+   "id": "V4",
+   "dataset": "retail",
+   "q": "Top 10 products by quantity sold",
+   "intent": "ranking",
+   "ok": [
+    "hbar",
+    "bar",
+    "pareto"
+   ],
+   "status": "completed",
+   "chart": "hbar",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Horizontal bars: compares many or long-named categories (the question asks for a ranking).",
+   "columns": [
+    "stock_code",
+    "description",
+    "total_quantity_sold"
+   ],
+   "row_count": 10,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 9.3
+  },
+  {
+   "id": "V5",
+   "dataset": "retail",
+   "q": "Revenue by country",
+   "intent": "geography",
+   "ok": [
+    "map",
+    "hbar",
+    "treemap"
+   ],
+   "status": "completed",
+   "chart": "map",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "map",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Map: shows the measure by place (the question is about places).",
+   "columns": [
+    "country",
+    "revenue_gbp"
+   ],
+   "row_count": 38,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 11.4
+  },
+  {
+   "id": "V6",
+   "dataset": "retail",
+   "q": "What share of revenue does each of the top 5 countries outside the UK have?",
+   "intent": "share",
+   "ok": [
+    "donut",
+    "treemap",
+    "pareto"
+   ],
+   "status": "completed",
+   "chart": "donut",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "map",
+    "treemap",
+    "pareto",
+    "donut",
+    "table"
+   ],
+   "chart_reason": "Donut: shows each part's share of the whole (the question asks about shares of a whole).",
+   "columns": [
+    "country",
+    "total_revenue",
+    "share_of_total"
+   ],
+   "row_count": 5,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 6.2
+  },
+  {
+   "id": "V7",
+   "dataset": "retail",
+   "q": "Distribution of invoice totals",
+   "intent": "distribution",
+   "ok": [
+    "histogram",
+    "box"
+   ],
+   "status": "completed",
+   "chart": "histogram",
+   "alternatives": [
+    "histogram",
+    "box",
+    "table"
+   ],
+   "chart_reason": "Histogram: shows how the values are distributed (the question asks how values are spread).",
+   "columns": [
+    "total_amount"
+   ],
+   "row_count": 500,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 4.6
+  },
+  {
+   "id": "V8",
+   "dataset": "retail",
+   "q": "Revenue by weekday and hour of day",
+   "intent": "two_dimensions",
+   "ok": [
+    "heatmap"
+   ],
+   "status": "completed",
+   "chart": "heatmap",
+   "alternatives": [
+    "heatmap",
+    "table"
+   ],
+   "chart_reason": "Heatmap: shows a measure across two dimensions at once.",
+   "columns": [
+    "day",
+    "hour",
+    "total_revenue"
+   ],
+   "row_count": 500,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 6.7
+  },
+  {
+   "id": "V9",
+   "dataset": "retail",
+   "q": "Monthly revenue in 2011 for the top 3 countries outside the UK",
+   "intent": "trend_by_group",
+   "ok": [
+    "line",
+    "area",
+    "stacked_bar"
+   ],
+   "status": "completed",
+   "chart": "bar",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "map",
+    "treemap",
+    "donut",
+    "table"
+   ],
+   "chart_reason": "Bars: compares values across categories.",
+   "columns": [
+    "country",
+    "total_revenue"
+   ],
+   "row_count": 3,
+   "default_fits": false,
+   "right_offered": false,
+   "latency_s": 6.5
+  },
+  {
+   "id": "V10",
+   "dataset": "retail",
+   "q": "Total revenue in 2011",
+   "intent": "kpi",
+   "ok": [
+    "metric"
+   ],
+   "status": "completed",
+   "chart": "metric",
+   "alternatives": [
+    "metric",
+    "table"
+   ],
+   "chart_reason": "Numbers: a single value reads best as a number.",
+   "columns": [
+    "total_revenue"
+   ],
+   "row_count": 1,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 4.7
+  },
+  {
+   "id": "V11",
+   "dataset": "retail",
+   "q": "How concentrated is revenue across the top 20 products?",
+   "intent": "concentration",
+   "ok": [
+    "pareto",
+    "hbar"
+   ],
+   "status": "completed",
+   "chart": "metric",
+   "alternatives": [
+    "metric",
+    "table"
+   ],
+   "chart_reason": "Numbers: a single value reads best as a number.",
+   "columns": [
+    "total_revenue"
+   ],
+   "row_count": 1,
+   "default_fits": false,
+   "right_offered": false,
+   "latency_s": 14.4
+  },
+  {
+   "id": "V12",
+   "dataset": "retail",
+   "q": "For the top 50 products, average unit price versus total quantity sold",
+   "intent": "relationship",
+   "ok": [
+    "scatter",
+    "bubble"
+   ],
+   "status": "completed",
+   "chart": "scatter",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "combo",
+    "scatter",
+    "table"
+   ],
+   "chart_reason": "Scatter: shows how two measures relate (the question compares two measures).",
+   "columns": [
+    "stock_code",
+    "total_quantity",
+    "avg_unit_price"
+   ],
+   "row_count": 50,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 6.2
+  },
+  {
+   "id": "V13",
+   "dataset": "retail",
+   "q": "Number of customers per country",
+   "intent": "geography",
+   "ok": [
+    "map",
+    "hbar",
+    "treemap"
+   ],
+   "status": "completed",
+   "chart": "hbar",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Horizontal bars: compares many or long-named categories (the question is about places).",
+   "columns": [
+    "name",
+    "customer_count"
+   ],
+   "row_count": 37,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.1
+  },
+  {
+   "id": "V14",
+   "dataset": "retail",
+   "q": "Average order value by month in 2011",
+   "intent": "trend",
+   "ok": [
+    "line",
+    "area"
+   ],
+   "status": "completed",
+   "chart": "line",
+   "alternatives": [
+    "line",
+    "area",
+    "bar",
+    "table"
+   ],
+   "chart_reason": "Line: shows how the values change over time (the question asks about change over time).",
+   "columns": [
+    "month",
+    "average_order_value"
+   ],
+   "row_count": 12,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.7
+  },
+  {
+   "id": "V15",
+   "dataset": "chinook",
+   "q": "Number of tracks per genre",
+   "intent": "ranking",
+   "ok": [
+    "hbar",
+    "bar",
+    "treemap"
+   ],
+   "status": "completed",
+   "chart": "hbar",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Horizontal bars: compares many or long-named categories.",
+   "columns": [
+    "genre_name",
+    "track_count"
+   ],
+   "row_count": 25,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.7
+  },
+  {
+   "id": "V16",
+   "dataset": "chinook",
+   "q": "Revenue per month",
+   "intent": "trend",
+   "ok": [
+    "line",
+    "area"
+   ],
+   "status": "completed",
+   "chart": "line",
+   "alternatives": [
+    "line",
+    "area",
+    "bar",
+    "table"
+   ],
+   "chart_reason": "Line: shows how the values change over time (the question asks about change over time).",
+   "columns": [
+    "month",
+    "total_revenue"
+   ],
+   "row_count": 60,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.7
+  },
+  {
+   "id": "V17",
+   "dataset": "chinook",
+   "q": "Share of revenue by media type",
+   "intent": "share",
+   "ok": [
+    "donut",
+    "treemap"
+   ],
+   "status": "completed",
+   "chart": "donut",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "pareto",
+    "donut",
+    "table"
+   ],
+   "chart_reason": "Donut: shows each part's share of the whole (the question asks about shares of a whole).",
+   "columns": [
+    "media_type_name",
+    "total_revenue",
+    "percentage"
+   ],
+   "row_count": 5,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 7.3
+  },
+  {
+   "id": "V18",
+   "dataset": "chinook",
+   "q": "Track length versus unit price for all tracks",
+   "intent": "relationship",
+   "ok": [
+    "scatter",
+    "bubble"
+   ],
+   "status": "completed",
+   "chart": "table",
+   "alternatives": [
+    "table"
+   ],
+   "chart_reason": "Table: the data has no shape a chart would show better.",
+   "columns": [
+    "name",
+    "milliseconds",
+    "unit_price"
+   ],
+   "row_count": 500,
+   "default_fits": false,
+   "right_offered": false,
+   "latency_s": 4.7
+  },
+  {
+   "id": "V19",
+   "dataset": "chinook",
+   "q": "Distribution of track lengths in minutes",
+   "intent": "distribution",
+   "ok": [
+    "histogram",
+    "box"
+   ],
+   "status": "completed",
+   "chart": "table",
+   "alternatives": [
+    "table"
+   ],
+   "chart_reason": "Table: the data has no shape a chart would show better.",
+   "columns": [
+    "average_duration",
+    "min_duration",
+    "max_duration"
+   ],
+   "row_count": 1,
+   "default_fits": false,
+   "right_offered": false,
+   "latency_s": 4.7
+  },
+  {
+   "id": "V20",
+   "dataset": "chinook",
+   "q": "Track length distribution by genre",
+   "intent": "distribution_by_group",
+   "ok": [
+    "box"
+   ],
+   "status": "completed",
+   "chart": "hbar",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Horizontal bars: compares many or long-named categories.",
+   "columns": [
+    "genre_name",
+    "average_minutes"
+   ],
+   "row_count": 25,
+   "default_fits": false,
+   "right_offered": false,
+   "latency_s": 6.2
+  },
+  {
+   "id": "V21",
+   "dataset": "chinook",
+   "q": "Revenue by billing country",
+   "intent": "geography",
+   "ok": [
+    "map",
+    "hbar",
+    "treemap"
+   ],
+   "status": "completed",
+   "chart": "map",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "map",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Map: shows the measure by place (the question is about places).",
+   "columns": [
+    "billing_country",
+    "total_revenue"
+   ],
+   "row_count": 24,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.8
+  },
+  {
+   "id": "V22",
+   "dataset": "chinook",
+   "q": "Number of invoices and total revenue per year",
+   "intent": "two_measures",
+   "ok": [
+    "combo"
+   ],
+   "status": "completed",
+   "chart": "combo",
+   "alternatives": [
+    "line",
+    "area",
+    "bar",
+    "combo",
+    "table"
+   ],
+   "chart_reason": "Bars + line: two measures on different scales, each on its own axis (the question asks about change over time).",
+   "columns": [
+    "year",
+    "invoice_count",
+    "total_revenue"
+   ],
+   "row_count": 5,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 6.2
+  },
+  {
+   "id": "V23",
+   "dataset": "chinook",
+   "q": "Number of customers per sales support agent",
+   "intent": "ranking",
+   "ok": [
+    "bar",
+    "hbar",
+    "donut"
+   ],
+   "status": "completed",
+   "chart": "bar",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "donut",
+    "table"
+   ],
+   "chart_reason": "Bars: compares values across categories.",
+   "columns": [
+    "first_name",
+    "last_name",
+    "customer_count"
+   ],
+   "row_count": 3,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 9.4
+  },
+  {
+   "id": "V24",
+   "dataset": "northwind",
+   "q": "Number of orders per month in 1997",
+   "intent": "trend",
+   "ok": [
+    "line",
+    "area"
+   ],
+   "status": "completed",
+   "chart": "line",
+   "alternatives": [
+    "line",
+    "area",
+    "bar",
+    "table"
+   ],
+   "chart_reason": "Line: shows how the values change over time (the question asks about change over time).",
+   "columns": [
+    "month",
+    "order_count"
+   ],
+   "row_count": 12,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.2
+  },
+  {
+   "id": "V25",
+   "dataset": "northwind",
+   "q": "Revenue share by product category",
+   "intent": "share",
+   "ok": [
+    "donut",
+    "treemap"
+   ],
+   "status": "completed",
+   "chart": "donut",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "pareto",
+    "donut",
+    "table"
+   ],
+   "chart_reason": "Donut: shows each part's share of the whole (the question asks about shares of a whole).",
+   "columns": [
+    "category_name",
+    "total_revenue"
+   ],
+   "row_count": 8,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 6.2
+  },
+  {
+   "id": "V26",
+   "dataset": "northwind",
+   "q": "Distribution of freight costs",
+   "intent": "distribution",
+   "ok": [
+    "histogram",
+    "box"
+   ],
+   "status": "completed",
+   "chart": "histogram",
+   "alternatives": [
+    "histogram",
+    "box",
+    "table"
+   ],
+   "chart_reason": "Histogram: shows how the values are distributed (the question asks how values are spread).",
+   "columns": [
+    "freight"
+   ],
+   "row_count": 500,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 3.6
+  },
+  {
+   "id": "V27",
+   "dataset": "northwind",
+   "q": "Number of orders by ship country",
+   "intent": "geography",
+   "ok": [
+    "map",
+    "hbar"
+   ],
+   "status": "completed",
+   "chart": "map",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "map",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Map: shows the measure by place (the question is about places).",
+   "columns": [
+    "ship_country",
+    "order_count"
+   ],
+   "row_count": 21,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 5.2
+  },
+  {
+   "id": "V28",
+   "dataset": "northwind",
+   "q": "Revenue by category and year",
+   "intent": "two_dimensions",
+   "ok": [
+    "grouped_bar",
+    "stacked_bar",
+    "heatmap",
+    "line"
+   ],
+   "status": "completed",
+   "chart": "heatmap",
+   "alternatives": [
+    "line",
+    "area",
+    "stacked_bar",
+    "grouped_bar",
+    "heatmap",
+    "table"
+   ],
+   "chart_reason": "Heatmap: shows a measure across two dimensions at once.",
+   "columns": [
+    "category_name",
+    "order_year",
+    "total_revenue"
+   ],
+   "row_count": 24,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 10.9
+  },
+  {
+   "id": "V29",
+   "dataset": "northwind",
+   "q": "How many products does each supplier provide?",
+   "intent": "ranking",
+   "ok": [
+    "hbar",
+    "treemap",
+    "bar"
+   ],
+   "status": "completed",
+   "chart": "hbar",
+   "alternatives": [
+    "bar",
+    "hbar",
+    "treemap",
+    "pareto",
+    "table"
+   ],
+   "chart_reason": "Horizontal bars: compares many or long-named categories.",
+   "columns": [
+    "company_name",
+    "product_count"
+   ],
+   "row_count": 29,
+   "default_fits": true,
+   "right_offered": true,
+   "latency_s": 4.7
+  },
+  {
+   "id": "V30",
+   "dataset": "northwind",
+   "q": "Freight cost versus order value for each order",
+   "intent": "relationship",
+   "ok": [
+    "scatter",
+    "bubble"
+   ],
+   "status": "completed",
+   "chart": "table",
+   "alternatives": [
+    "table"
+   ],
+   "chart_reason": "Table: the data has no shape a chart would show better.",
+   "columns": [
+    "order_id",
+    "shipped_date",
+    "total_order_value"
+   ],
+   "row_count": 500,
+   "default_fits": false,
+   "right_offered": false,
+   "latency_s": 12.4
+  }
+ ]
+}

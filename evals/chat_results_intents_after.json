@@ -1,0 +1,682 @@
+{
+ "meta": {
+  "date": "2026-12-09 13:57 UTC",
+  "label": "intents_after",
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "turns": 20,
+  "conversations": 12,
+  "follow_up_detection": 87.5,
+  "follow_up_recall": 85.7,
+  "standalone_kept_standalone": 100.0,
+  "follow_up_answer_accuracy": null,
+  "standalone_answer_accuracy": 87.5,
+  "not_in_data_honesty": null,
+  "turn_accuracy": 95.0,
+  "conversations_all_correct": 91.7,
+  "vague_correct": 100.0,
+  "why_correct": 100.0,
+  "why_or_nid_correct": 100.0,
+  "why_or_vague_correct": 100.0,
+  "median_latency_s": 6.2
+ },
+ "rows": [
+  {
+   "conv": "Q1",
+   "turn": 1,
+   "q": "Which 10 products generated the most revenue?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT stock_code, description, SUM(line_total) AS revenue_gbp FROM retail.sales GROUP BY stock_code, description ORDER BY revenue_gbp DESC LIMIT 10",
+   "rows_head": [
+    [
+     "22423",
+     "REGENCY CAKESTAND 3 TIER",
+     174484.74
+    ],
+    [
+     "23843",
+     "PAPER CRAFT , LITTLE BIRDIE",
+     168469.6
+    ],
+    [
+     "85123A",
+     "WHITE HANGING HEART T-LIGHT HOLDER",
+     106471.28
+    ]
+   ],
+   "row_count": 10,
+   "summary": "The 10 products that generated the most revenue are REGENCY CAKESTAND 3 TIER, PAPER CRAFT , LITTLE BIRDIE, WHITE HANGING HEART T-LIGHT HOLDER, PARTY BUNTING, JUMBO BAG RED RETROSPOT, MEDIUM CERAMIC TOP STORAGE JAR, RABBIT NIGHT LIGHT, PAPER CHAIN KIT 50'S CHRISTMAS, ASSORTED COLOUR BIRD ORNAMENT, and CHILLI LIGHTS. These products generated a total revenue of \u00a3970,100.89.",
+   "error": null,
+   "latency_s": 16.0,
+   "tokens": 6618
+  },
+  {
+   "conv": "Q1",
+   "turn": 2,
+   "q": "why the top 3 products generated most revenue? what is the reason?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "why",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Why do the top 3 products generate the most revenue?",
+   "context_turns": [
+    1
+   ],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "SELECT stock_code, description, SUM(line_total) AS revenue_gbp, COUNT(invoice_no) AS order_count, SUM(quantity) AS units_sold, AVG(unit_price) AS avg_price FROM retail.sales WHERE stock_code IN ('22423', '23843', '85123A') GROUP BY stock_code, description ORDER BY revenue_gbp DESC LIMIT 3",
+   "rows_head": [
+    [
+     "22423",
+     "REGENCY CAKESTAND 3 TIER",
+     174484.74,
+     2017,
+     13879,
+     13.976926127912742
+    ],
+    [
+     "23843",
+     "PAPER CRAFT , LITTLE BIRDIE",
+     168469.6,
+     1,
+     80995,
+     2.08
+    ],
+    [
+     "85123A",
+     "WHITE HANGING HEART T-LIGHT HOLDER",
+     106471.28,
+     2332,
+     37952,
+     3.2181818181818183
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The top 3 products, REGENCY CAKESTAND 3 TIER, PAPER CRAFT , LITTLE BIRDIE, and WHITE HANGING HEART T-LIGHT HOLDER, generate the most revenue, with REGENCY CAKESTAND 3 TIER having the highest revenue of 174,484.74 GBP.",
+   "error": null,
+   "latency_s": 8.8,
+   "tokens": 4284
+  },
+  {
+   "conv": "Q1",
+   "turn": 3,
+   "q": "can i know how it generates the most revenue?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "why_or_vague",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Why do the top 3 products generate the most revenue?",
+   "context_turns": [
+    2
+   ],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "SELECT stock_code, description, SUM(line_total) AS revenue_gbp, COUNT(invoice_no) AS order_count, SUM(quantity) AS units_sold, AVG(unit_price) AS avg_price FROM retail.sales WHERE stock_code IN ('22423', '23843', '85123A') GROUP BY stock_code, description ORDER BY revenue_gbp DESC LIMIT 3",
+   "rows_head": [
+    [
+     "22423",
+     "REGENCY CAKESTAND 3 TIER",
+     174484.74,
+     2017,
+     13879,
+     13.976926127912742
+    ],
+    [
+     "23843",
+     "PAPER CRAFT , LITTLE BIRDIE",
+     168469.6,
+     1,
+     80995,
+     2.08
+    ],
+    [
+     "85123A",
+     "WHITE HANGING HEART T-LIGHT HOLDER",
+     106471.28,
+     2332,
+     37952,
+     3.2181818181818183
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The top 3 products, REGENCY CAKESTAND 3 TIER, PAPER CRAFT , LITTLE BIRDIE, and WHITE HANGING HEART T-LIGHT HOLDER, generate the most revenue, with REGENCY CAKESTAND 3 TIER having the highest revenue of 174,484.74 GBP.",
+   "error": null,
+   "latency_s": 9.2,
+   "tokens": 5038
+  },
+  {
+   "conv": "Q1",
+   "turn": 4,
+   "q": "Which products were cancelled most often?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": "Which products were cancelled most often?",
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH cancelled_lines AS (SELECT stock_code, COUNT(*) AS cancellation_count FROM retail.invoice_lines WHERE quantity < 0 GROUP BY stock_code ORDER BY cancellation_count DESC LIMIT 10) SELECT stock_code, description FROM retail.products WHERE stock_code IN (SELECT stock_code FROM cancelled_lines) LIMIT 500",
+   "rows_head": [
+    [
+     "21232",
+     "STRAWBERRY CERAMIC TRINKET BOX"
+    ],
+    [
+     "22197",
+     "POPCORN HOLDER"
+    ],
+    [
+     "22423",
+     "REGENCY CAKESTAND 3 TIER"
+    ]
+   ],
+   "row_count": 10,
+   "summary": "STRAWBERRY CERAMIC TRINKET BOX, POPCORN HOLDER, REGENCY CAKESTAND 3 TIER, ROSES REGENCY TEACUP AND SAUCER, SET OF 3 CAKE TINS PANTRY DESIGN, JAM MAKING SET WITH JARS, Discount, Manual \u2026 (10 rows).",
+   "error": null,
+   "latency_s": 17.5,
+   "tokens": 16707
+  },
+  {
+   "conv": "Q1",
+   "turn": 5,
+   "q": "what is the cancellation reason?",
+   "follow": true,
+   "treated_follow_up": false,
+   "follow_ok": false,
+   "expect": "why_or_nid",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": "what is the cancellation reason?",
+   "context_turns": [],
+   "answer_type": "not_in_data",
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "UCI Online Retail doesn't record the reason for cancellation: no table or column holds a reason. It can show when, where and for which products or customers they happen.",
+   "latency_s": 1.6,
+   "tokens": 1414
+  },
+  {
+   "conv": "Q2",
+   "turn": 1,
+   "q": "Which country outside the UK brings in the most revenue?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH sales_by_country AS (SELECT c.name AS country, SUM(s.line_total) AS revenue_gbp FROM retail.sales AS s JOIN retail.countries AS c ON s.country = c.name WHERE s.country <> 'United Kingdom' GROUP BY c.name ORDER BY revenue_gbp DESC LIMIT 1) SELECT country FROM sales_by_country LIMIT 500",
+   "rows_head": [
+    [
+     "Netherlands"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Netherlands.",
+   "error": null,
+   "latency_s": 10.8,
+   "tokens": 7537
+  },
+  {
+   "conv": "Q2",
+   "turn": 2,
+   "q": "why is its revenue so high?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "why",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Why does the Netherlands bring in the most revenue?",
+   "context_turns": [
+    1
+   ],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "SELECT s.country, c.name AS country_name, COUNT(DISTINCT s.invoice_no) AS order_count, SUM(s.quantity) AS total_units_sold, AVG(s.unit_price) AS avg_price, COUNT(DISTINCT s.customer_id) AS distinct_customers, SUM(s.line_total) AS total_revenue FROM retail.sales AS s JOIN retail.countries AS c ON s.country = c.name WHERE s.country <> 'United Kingdom' GROUP BY s.country, c.name ORDER BY total_revenue DESC LIMIT 500",
+   "rows_head": [
+    [
+     "Netherlands",
+     "Netherlands",
+     93,
+     200258,
+     2.449065460809647,
+     9,
+     283889.34
+    ],
+    [
+     "EIRE",
+     "EIRE",
+     282,
+     147062,
+     3.3680794446586964,
+     3,
+     271164.3
+    ],
+    [
+     "Germany",
+     "Germany",
+     443,
+     118139,
+     2.7205925155925157,
+     94,
+     205569.89
+    ]
+   ],
+   "row_count": 37,
+   "summary": "The Netherlands brings in the most revenue due to its high order count, which is 93, compared to the lowest order count of 1 in Lebanon. The Netherlands also has the highest total revenue of 283,889.34, followed by Germany with 205,569.89.",
+   "error": null,
+   "latency_s": 13.9,
+   "tokens": 7201
+  },
+  {
+   "conv": "Q3",
+   "turn": 1,
+   "q": "Which genre sells the most tracks?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH genre_track_count AS (SELECT g.name AS genre_name, COUNT(t.track_id) AS track_count FROM chinook.genre AS g JOIN chinook.track AS t ON g.genre_id = t.genre_id GROUP BY g.genre_id ORDER BY track_count DESC LIMIT 1) SELECT genre_name FROM genre_track_count LIMIT 500",
+   "rows_head": [
+    [
+     "Rock"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Rock.",
+   "error": null,
+   "latency_s": 5.1,
+   "tokens": 2096
+  },
+  {
+   "conv": "Q3",
+   "turn": 2,
+   "q": "why do people prefer it?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "why_or_nid",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": "Why do people prefer Rock music?",
+   "context_turns": [
+    1
+   ],
+   "answer_type": "not_in_data",
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Chinook music store has no likes or favourites data: no table or column records it. The closest measure it has is purchases: ask which ones were bought the most instead.",
+   "latency_s": 1.0,
+   "tokens": 550
+  },
+  {
+   "conv": "Q4",
+   "turn": 1,
+   "q": "Which employee handled the most orders?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH employee_orders AS (SELECT o.employee_id, COUNT(*) AS order_count FROM northwind.orders AS o JOIN northwind.employees AS e ON o.employee_id = e.employee_id GROUP BY o.employee_id) SELECT e.first_name, e.last_name, eo.order_count FROM employee_orders AS eo JOIN northwind.employees AS e ON eo.employee_id = e.employee_id ORDER BY eo.order_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Margaret",
+     "Peacock",
+     156
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Margaret Peacock handled the most orders with 156 orders.",
+   "error": null,
+   "latency_s": 4.7,
+   "tokens": 2396
+  },
+  {
+   "conv": "Q4",
+   "turn": 2,
+   "q": "why is she the top performer?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "why",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Why is Margaret Peacock the top performer?",
+   "context_turns": [
+    1
+   ],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "SELECT e.first_name, e.last_name, COUNT(*) AS order_count, SUM(od.quantity * (1 - od.discount)) AS total_sales, AVG(od.unit_price) AS average_price FROM northwind.orders AS o JOIN northwind.employees AS e ON o.employee_id = e.employee_id JOIN northwind.order_details AS od ON o.order_id = od.order_id WHERE e.first_name = 'Margaret' AND e.last_name = 'Peacock' GROUP BY e.first_name, e.last_name ORDER BY order_count DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Margaret",
+     "Peacock",
+     420,
+     9091.349988851696,
+     26.636404742513385
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Margaret Peacock is the top performer because she has the highest order count of 420, which translates to the highest total sales of $9,091.35 and the highest average price of $26.64.",
+   "error": null,
+   "latency_s": 7.3,
+   "tokens": 3495
+  },
+  {
+   "conv": "Q5",
+   "turn": 1,
+   "q": "show me the data",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "vague",
+   "status": "needs_clarification",
+   "error_code": "vague",
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "vague",
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "This question is too vague to answer from the data: it doesn't say what to measure or which data it is about. Pick one of the options, or say what to measure.",
+   "latency_s": 0.5,
+   "tokens": 0
+  },
+  {
+   "conv": "Q6",
+   "turn": 1,
+   "q": "how are we doing?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "vague",
+   "status": "needs_clarification",
+   "error_code": "vague",
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "vague",
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "This question is too vague to answer from the data: it doesn't say what to measure or which data it is about. Pick one of the options, or say what to measure.",
+   "latency_s": 0.6,
+   "tokens": 0
+  },
+  {
+   "conv": "Q7",
+   "turn": 1,
+   "q": "what's the best one?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "vague",
+   "status": "needs_clarification",
+   "error_code": "vague",
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "vague",
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "This question is too vague to answer from the data: it doesn't say what to measure or which data it is about. Pick one of the options, or say what to measure.",
+   "latency_s": 0.5,
+   "tokens": 0
+  },
+  {
+   "conv": "Q8",
+   "turn": 1,
+   "q": "Why do customers return products?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "why_or_nid",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "not_in_data",
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "UCI Online Retail doesn't record the reason for return: no table or column holds a reason. It can show when, where and for which products or customers they happen.",
+   "latency_s": 0.6,
+   "tokens": 0
+  },
+  {
+   "conv": "Q9",
+   "turn": 1,
+   "q": "What is the reason orders were shipped late?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "why_or_nid",
+   "status": "needs_clarification",
+   "error_code": "not_in_data",
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "not_in_data",
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Northwind traders doesn't record the reason for late: no table or column holds a reason. It can show when, where and for which products or customers they happen.",
+   "latency_s": 0.6,
+   "tokens": 0
+  },
+  {
+   "conv": "Q10",
+   "turn": 1,
+   "q": "Show me the best selling products",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH product_sales AS (SELECT s.stock_code, p.description, SUM(s.line_total) AS total_revenue FROM retail.sales AS s JOIN retail.products AS p ON s.stock_code = p.stock_code GROUP BY s.stock_code, p.description ORDER BY total_revenue DESC LIMIT 10) SELECT stock_code, description, total_revenue FROM product_sales LIMIT 500",
+   "rows_head": [
+    [
+     "22423",
+     "REGENCY CAKESTAND 3 TIER",
+     174484.74
+    ],
+    [
+     "23843",
+     "PAPER CRAFT , LITTLE BIRDIE",
+     168469.6
+    ],
+    [
+     "85123A",
+     "WHITE HANGING HEART T-LIGHT HOLDER",
+     106471.28
+    ]
+   ],
+   "row_count": 10,
+   "summary": "The best selling products are REGENCY CAKESTAND 3 TIER, PAPER CRAFT , LITTLE BIRDIE, WHITE HANGING HEART T-LIGHT HOLDER, PARTY BUNTING, and JUMBO BAG RED RETROSPOT, each with a total revenue of over $100,000.",
+   "error": null,
+   "latency_s": 9.8,
+   "tokens": 4741
+  },
+  {
+   "conv": "Q11",
+   "turn": 1,
+   "q": "How many tracks does each media type have?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT media_type.name, COUNT(track_id) AS track_count FROM chinook.track JOIN chinook.media_type ON track.media_type_id = media_type.media_type_id GROUP BY media_type.name LIMIT 500",
+   "rows_head": [
+    [
+     "Purchased AAC audio file",
+     7
+    ],
+    [
+     "Protected AAC audio file",
+     237
+    ],
+    [
+     "Protected MPEG-4 video file",
+     214
+    ]
+   ],
+   "row_count": 5,
+   "summary": "The query shows that there are 5 different media types in the Chinook database. The media types are 'Purchased AAC audio file', 'Protected AAC audio file', 'Protected MPEG-4 video file', 'AAC audio file', and 'MPEG audio file'. The 'MPEG audio file' has the highest number of tracks with 3,034, while the 'Purchased AAC audio file' has the lowest with 7 tracks.",
+   "error": null,
+   "latency_s": 6.2,
+   "tokens": 2616
+  },
+  {
+   "conv": "Q12",
+   "turn": 1,
+   "q": "What was the total revenue in 2011?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT SUM(line_total) AS total_revenue FROM retail.sales WHERE invoice_date >= '2011-01-01' AND invoice_date < '2012-01-01' LIMIT 500",
+   "rows_head": [
+    [
+     9494110.51
+    ]
+   ],
+   "row_count": 1,
+   "summary": "9,494,110.51.",
+   "error": null,
+   "latency_s": 4.7,
+   "tokens": 2006
+  },
+  {
+   "conv": "Q12",
+   "turn": 2,
+   "q": "why did it grow?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "why",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Why did the total revenue in 2011 grow?",
+   "context_turns": [
+    1
+   ],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "WITH monthly_revenue AS (SELECT DATE_TRUNC('MONTH', invoice_date) AS month, SUM(line_total) AS total_revenue FROM retail.sales WHERE invoice_date >= '2011-01-01' AND invoice_date < '2012-01-01' GROUP BY month), monthly_orders AS (SELECT DATE_TRUNC('MONTH', invoice_date) AS month, COUNT(DISTINCT invoice_no) AS order_count FROM retail.sales WHERE invoice_date >= '2011-01-01' AND invoice_date < '2012-01-01' GROUP BY month), monthly_units_sold AS (SELECT DATE_TRUNC('MONTH', invoice_date) AS month, SUM(quantity) AS units_sold FROM retail.sales WHERE invoice_date >= '2011-01-01' AND invoice_date < '2012-01-01' GROUP BY month), monthly_avg_price AS (SELECT DATE_TRUNC('MONTH', invoice_date) AS month, AVG(unit_price) AS avg_price FROM retail.sales WHERE invoice_date >= '2011-01-01' AND invoice_date < '2012-01-01' GROUP BY month) SELECT mr.month, mr.total_revenue, mo.order_count, mu.units_sold, ma.avg_price FROM monthly_revenue AS mr JOIN monthly_orders AS mo ON mr.month = mo.month JOIN monthly_units_sold AS mu ON mr.month = mu.month JOIN monthly_avg_price AS ma ON mr.month = ma.month ORDER BY mr.month LIMIT 12",
+   "rows_head": [
+    [
+     "2011-01-01T00:00:00",
+     671992.41,
+     1081,
+     387427,
+     3.3373833855523998
+    ],
+    [
+     "2011-02-01T00:00:00",
+     508952.87,
+     1093,
+     283251,
+     3.538020172803797
+    ],
+    [
+     "2011-03-01T00:00:00",
+     691265.94,
+     1440,
+     377110,
+     3.4549890474050775
+    ]
+   ],
+   "row_count": 12,
+   "summary": "The total revenue in 2011 grew by 1,457,745.53 compared to the previous year, with the highest revenue of 1,457,745.53 in November and the lowest revenue of 508,952.87 in February.",
+   "error": null,
+   "latency_s": 12.9,
+   "tokens": 5012
+  }
+ ]
+}

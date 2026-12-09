@@ -5,6 +5,7 @@ import { fmtFull } from "../lib/chartData";
 import type { Analysis, Cell } from "../types/api";
 import { ChartView } from "./Chart";
 import { DiagnosisView } from "./AgentTrace";
+import { NoticeBanner, SuggestionChips, VerdictBadge, verdictOf } from "./Verdict";
 
 const human = (c: string) => c.replaceAll("_", " ");
 
@@ -81,9 +82,14 @@ export function FeedbackBar({ a }: { a: Analysis }) {
 
 export function Results({ a, streamingSummary }: { a: Analysis; streamingSummary?: string | null }) {
   if (a.status === "needs_clarification") {
-    const missing = a.error_code === "not_in_data";
-    return <Card title={missing ? "The data doesn't hold this information" : "This question can't be answered from the dataset"}><p className="text-sm">{a.error}</p>
-      <p className="mt-2 text-xs text-muted">{missing ? "Try the closest measure the data has, or ask about something else in it." : "Ask a question about the tables in this dataset."}</p></Card>;
+    const v = verdictOf(a)!;
+    return (
+      <Card title={v.label}>
+        <p className="text-sm">{a.error}</p>
+        <p className="mt-2 text-xs text-muted">{v.detail}</p>
+        <div className="mt-3"><SuggestionChips a={a} /></div>
+      </Card>
+    );
   }
   if (a.status === "rejected_unsafe" || a.status === "failed") {
     const blocked = a.status === "rejected_unsafe";
@@ -106,7 +112,8 @@ export function Results({ a, streamingSummary }: { a: Analysis; streamingSummary
   return (
     <div className="space-y-4">
       {a.summary && (
-        <Card title={absent ? "No matching data: confirmed by checking the database" : "Answer"} actions={<FeedbackBar a={a} />}>
+        <Card title={absent ? "No matching data: confirmed by checking the database" : "Answer"} actions={<div className="flex items-center gap-3"><VerdictBadge a={a} /><FeedbackBar a={a} /></div>}>
+          <div className="mb-2 empty:hidden"><NoticeBanner a={a} /></div>
           <p className="text-[15px] leading-7">{a.summary}</p>
           {!!a.key_findings.length && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">{a.key_findings.map((k, i) => <li key={i}>{k}</li>)}</ul>}
           <p className="mt-3 text-xs text-faint">{a.kind === "revisualize" ? "Re-drawn from the previous answer's data; no new query was run."

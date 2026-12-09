@@ -19,6 +19,7 @@ import { api } from "../services/api";
 import type { Analysis } from "../types/api";
 import { Btn, Empty, IconBtn, Segmented } from "../ui/kit";
 import { FollowUpNote } from "../components/FollowUpNote";
+import { NoticeBanner, SuggestionChips, VerdictBadge, verdictOf } from "../components/Verdict";
 
 const SUGGESTED = [
   "Which 10 products generated the most revenue?",
@@ -110,7 +111,8 @@ function TurnItem({ a, selected, onSelect }: { a: Analysis; selected: boolean; o
         </div>
         <FollowUpNote a={a} className="mt-1.5 pl-7" />
         <div className="mt-2 flex items-center gap-2 pl-7">
-          {running ? <span className="inline-flex items-center gap-1.5 text-2xs text-cyan"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan" />working…</span> : <StatusBadge status={a.status} />}
+          {running ? <span className="inline-flex items-center gap-1.5 text-2xs text-cyan"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan" />working…</span>
+            : verdictOf(a) ? <VerdictBadge a={a} /> : <StatusBadge status={a.status} />}
           {!running && a.total_ms !== null && <span className="text-2xs tabular-nums text-faint">{(a.total_ms / 1000).toFixed(1)} s</span>}
         </div>
         {!running && a.summary && <p className="mt-1.5 line-clamp-2 pl-7 text-xs text-muted">{a.summary}</p>}
@@ -255,9 +257,10 @@ function Insight({ a, live, tab, setTab }: { a: Analysis | undefined; live: Live
               {a.status === "completed" || (running && live.summaryDraft) ? (
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-semibold">{absent ? "No matching data: confirmed" : "Answer"}</h3>
+                    <h3 className="flex items-center gap-2 font-display text-sm font-semibold">{absent ? "No matching data: confirmed" : "Answer"}{!running && <VerdictBadge a={a} />}</h3>
                     {a.status === "completed" && <FeedbackBar a={a} />}
                   </div>
+                  {!running && <div className="mb-2"><NoticeBanner a={a} /></div>}
                   <p className={cx("text-[15px] leading-7", running && "thinking-caret")}>{running ? live.summaryDraft : a.summary}</p>
                   {!running && !!a.key_findings.length && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">{a.key_findings.map((k, i) => <li key={i}>{k}</li>)}</ul>}
                   {!running && <p className="mt-2 text-2xs text-faint">{a.kind === "revisualize" ? "Re-drawn from the previous answer's data; no new query." : absent ? "Concluded only after checking every filter against the database (evidence below)." : a.summary_source === "computed" ? "Computed from the result (the model's summary had a number not in the data)." : "Every number was checked against the result."}</p>}
@@ -267,9 +270,10 @@ function Insight({ a, live, tab, setTab }: { a: Analysis | undefined; live: Live
               ) : (
                 <div role="alert" className={cx("rounded-xl border p-3 text-sm", a.status === "rejected_unsafe" ? "border-danger/30 bg-danger/10" : "border-warn/30 bg-warn/10")}>
                   <p className={cx("font-medium", a.status === "rejected_unsafe" ? "text-danger" : "text-warn")}>
-                    {a.status === "rejected_unsafe" ? "Blocked before reaching the database" : a.status === "needs_clarification" ? (a.error_code === "not_in_data" ? "The data doesn't hold this information" : "This question can't be answered from the dataset") : "No confirmed answer"}
+                    {a.status === "rejected_unsafe" ? "Blocked before reaching the database" : verdictOf(a)?.label ?? "No confirmed answer"}
                   </p>
                   <p className="mt-1 text-muted">{a.error}</p>
+                  {a.status === "needs_clarification" && <div className="mt-3"><SuggestionChips a={a} /></div>}
                 </div>
               )}
               {a.investigation && (absent || a.status !== "completed") && <DiagnosisView d={a.investigation} />}

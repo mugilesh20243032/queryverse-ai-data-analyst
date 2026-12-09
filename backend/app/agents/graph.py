@@ -20,7 +20,7 @@ import json
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import wraps
 from typing import Any, TypedDict
 
@@ -28,20 +28,24 @@ from langgraph.graph import END, START, StateGraph
 
 from ..db.models import Analysis
 from ..db.session import session_scope
-from ..schemas.agent import AgentStep, FollowUp, ResultSummary
+from ..schemas.agent import AgentStep, ChartPick, FollowUp, ResultSummary
 from ..services import events
-from ..services.charts import choose_chart, revisualize_request
+from ..services.charts import LABEL, choose_chart, normalise_type, profile, revisualize_request
+from ..services.charts import WHY as WHY_CHART
 from ..services.data_tools import DataTools, Observation, ToolError
 from ..services.intent import follow_up_signal, unresolved_reference, unsafe_request
 from ..services.investigation import Check, Diagnoser, check_result
 from ..services.memory import answer_labels, last_answered, repair_names
 from ..services.query_executor import QueryError, QueryExecutor
+from ..services.question_type import EVENT, WHY_NOTE, classify, event_message, vague_message
 from ..services.schema_inspector import Catalog
 from ..services.sql_validator import validate_sql
-from ..services.summary_guard import compute_facts, facts_text, fallback_summary, summary_is_grounded
+from ..services.summary_guard import compute_facts, facts_text, fallback_summary, is_identifier, summary_is_grounded
 from ..shared.errors import AppError
 from ..shared.llm import LLMClient, LLMResult
 from . import prompts
+
+RANKING = re.compile(r"\b(most|least|top|bottom|fewest|highest|lowest|best|worst|often|frequently|largest|smallest|biggest)\b", re.I)
 
 # Stop immediately on these: they try to change data, run server functions or escape the dataset. Reading a system catalog
 # (information_schema, pg_*) is still refused, but as a fixable mistake: small models reach for it to look up column names.
@@ -198,6 +202,24 @@ def fix_qualifiers(sql_text: str, catalog: Catalog) -> tuple[str, list[str]]:
             if len(options) == 1 and options[0] != q:
                 fixes.append(f"{col.table}.{col.name} -> {options[0]}.{col.name}")
                 col.set("table", exp.to_identifier(options[0]))
+        # GROUP BY an aggregate's own alias (`SUM(x) AS total ... GROUP BY id, total`) is never valid. Seen live: the model
+        # resent it ten times because "could not be resolved" didn't say why. Dropping it from GROUP BY keeps the meaning.
+        group = sel.args.get("group")
+        if group is None:
+            continue
+        aggs = {e.alias.lower() for e in sel.expressions if isinstance(e, exp.Alias) and e.find(exp.AggFunc) is not None}
+        real = {c for t in scope.values() for c in cols.get(t, set())}
+        keep = []
+        for g in group.expressions:
+            if isinstance(g, exp.Column) and not g.table and g.name.lower() in aggs and g.name.lower() not in real:
+                fixes.append(f"removed {g.name} from GROUP BY (it is an aggregate)")
+            else:
+                keep.append(g)
+        if len(keep) != len(group.expressions):
+            if keep:
+                group.set("expressions", keep)
+            else:
+                sel.set("group", None)
     return (tree.sql(dialect="postgres"), fixes) if fixes else (sql_text, [])
 
 
@@ -385,6 +407,9 @@ class AnalystState(TypedDict, total=False):
     absent: bool             # the diagnosis PROVED there is no matching data
     focus: int | None        # the earlier turn a follow-up depends on
     tie: dict[str, Any] | None   # a LIMIT 1 answer whose top value is shared by other rows
+    answer_type: str             # answer | why | vague | not_in_data (services/question_type.py)
+    notice: str | None           # shown above the answer (e.g. "the data doesn't record why")
+    suggestions: list[str]       # questions the user can pick (vague questions, reasons the data doesn't hold)
 
 
 @dataclass
@@ -401,6 +426,8 @@ class Deps:
     max_repairs: int = 2          # legacy (reported in /dataset)
     title: str = ""               # dataset title and agent notes (services/workspaces.py)
     notes: str = ""
+    examples: list[str] = field(default_factory=list)   # the dataset's example questions (offered when a question is vague)
+    chart_agent: bool = False     # the model picks the chart among the valid options (services/charts.py lists them)
 
 
 def safe_error(e: Exception) -> str:
@@ -510,13 +537,28 @@ def build_graph(d: Deps) -> StateGraph:
                     setattr(a, k, v)
 
     def absent_concept(state: AnalystState, upd: dict[str, Any]) -> dict[str, Any]:
-        """Stop before any query when the question is about something the dataset doesn't record (likes, reviews...)."""
+        """Stop before any query when the question is about something the dataset doesn't record (likes, reviews...), and
+        decide what kind of answer it needs: a why-question, a vague one, or one asking for a reason nobody recorded."""
         concept = missing_concept(f"{state['question']} {upd['standalone']}", d.catalog)
-        if not concept:
+        if concept:
+            msg = not_in_data_message(concept, d.catalog, d.title)
+            return {**upd, "outcome": "needs_clarification", "error_code": "not_in_data", "draft": {"clarification": msg},
+                    "answer_type": "not_in_data", "_summary": f"Not in the data: {concept}"}
+        if upd.get("kind") == "revisualize" or upd.get("outcome"):
             return upd
-        msg = not_in_data_message(concept, d.catalog, d.title)
-        return {**upd, "outcome": "needs_clarification", "error_code": "not_in_data", "draft": {"clarification": msg},
-                "_summary": f"Not in the data: {concept}"}
+        qt = classify(state["question"], upd["standalone"], d.catalog, upd.get("context") or state.get("context"),
+                      follow_up=upd.get("kind") == "follow_up", examples=d.examples)
+        if qt.kind == "vague":
+            return {**upd, "outcome": "needs_clarification", "error_code": "vague", "answer_type": "vague",
+                    "draft": {"clarification": vague_message(qt.reason)}, "suggestions": qt.options, "_summary": f"Vague: {qt.reason}"}
+        if qt.kind == "event_reason":
+            ev = EVENT.search(f"{state['question']} {upd['standalone']}")
+            msg = event_message(d.title or d.catalog.schema, ev.group(0).lower() if ev else "it")
+            return {**upd, "outcome": "needs_clarification", "error_code": "not_in_data", "answer_type": "not_in_data",
+                    "draft": {"clarification": msg}, "suggestions": qt.options, "_summary": f"Reason not recorded: {qt.reason}"}
+        if qt.kind == "why":
+            return {**upd, "answer_type": "why", "notice": WHY_NOTE, "_summary": f"{upd.get('_summary', '')} · why-question".strip(" ·")}
+        return {**upd, "answer_type": "answer"}
 
     @node("contextualize")
     async def contextualize(state: AnalystState) -> dict:
@@ -593,7 +635,8 @@ def build_graph(d: Deps) -> StateGraph:
     async def plan(state: AnalystState) -> dict:
         n = len(state["steps"]) + 1
         msgs = prompts.agent_messages(state["standalone"], state["catalog_text"], d.catalog.schema, d.data_facts, state["steps"],
-                                      state.get("context"), title=d.title, notes=d.notes, focus=state.get("focus"))
+                                      state.get("context"), title=d.title, notes=d.notes, focus=state.get("focus"),
+                                      why=state.get("answer_type") == "why")
         res = await d.sql_llm.complete_structured(msgs, AgentStep, name="agent_step",
                                                   on_delta=streamer(state["analysis_id"], "thought", "plan", n))
         await _usage(state["analysis_id"], res)
@@ -674,6 +717,12 @@ def build_graph(d: Deps) -> StateGraph:
                                     f"The result repeats rows: {len(r.rows)} rows but only {distinct} distinct "
                                     f"(e.g. {', '.join(map(str, r.rows[0]))[:80]} appears more than once).",
                                     "Use SELECT DISTINCT, or GROUP BY, so each answer appears once."))
+            measures = [i for i, t in enumerate(r.types) if t in ("int", "float", "numeric") and not is_identifier(r.columns[i])]
+            if len(r.rows) > 1 and not measures and RANKING.search(state["standalone"]):
+                # seen live: "which products were cancelled most often?" returned names only, and the summary then
+                # invented "cancelled 10 times each" (10 was the number of rows)
+                checks.append(Check("missing_measure", "warning", "The result lists the items but not the numbers that rank them.",
+                                    "Return the count or total next to each item (e.g. COUNT(*) AS cancellations) and order by it."))
             bare = ids_only(state["standalone"], r.columns, r.types, d.catalog)
             if bare:
                 checks.append(Check("ids_only", "warning", f"The result shows only {', '.join(bare)}, not what the question asks for by name.",
@@ -797,12 +846,31 @@ def build_graph(d: Deps) -> StateGraph:
             await events.add(s, state["analysis_id"], "step", None, step["status"], step=step)
         return {**upd, "_summary": f"{action}: {step['status']}", "_status": "failed" if step["status"] in ("failed", "blocked") else "completed"}
 
+    async def pick_chart(state: AnalystState, r: dict[str, Any], chart: dict[str, Any]) -> dict[str, Any]:
+        """The chart agent: the model picks among the charts code found VALID for this data, never outside them."""
+        options = {t: f"{LABEL[t]}: {WHY_CHART[t]}" for t in chart["alternatives"] if t != "table"}
+        roles = [c.role for c in profile(r["columns"], r["types"], r["rows"])]
+        try:
+            res = await d.llm.complete_structured(prompts.chart_messages(state["standalone"], r["columns"], roles, r["rows"], options,
+                                                                         chart["type"]), ChartPick, name="choose_chart")
+        except Exception:   # noqa: BLE001 - the rule-based chart stands when the model call fails
+            return chart
+        await _usage(state["analysis_id"], res)
+        pick = normalise_type(res.output.chart) or res.output.chart
+        if pick not in options or pick == chart["type"]:
+            return {**chart, "picked_by": "rules"}
+        reason = res.output.reason.strip().rstrip(".") or WHY_CHART[pick]
+        return {**chart, "type": pick, "reason": f"{LABEL[pick]}: {reason[0].lower() + reason[1:]}.", "picked_by": "agent",
+                "rule_choice": chart["type"]}
+
     @node("explain_results")
     async def explain_results(state: AnalystState) -> dict:
         r = state["result"] or {}
         diag = state.get("diagnosis") or {}
         confirmed = bool(state.get("absent")) and diag.get("verdict") == "confirmed_absent"
         chart = choose_chart(r["columns"], r["types"], r["rows"], state["standalone"])
+        if d.chart_agent and not confirmed and len([t for t in chart["alternatives"] if t != "table"]) >= 3:
+            chart = await pick_chart(state, r, chart)
         if confirmed:
             evidence = [p["note"].replace("absent: ", "") for p in diag.get("probes", []) if p.get("note")] or \
                        [f"{p['label']}: {p['count']} rows" for p in diag.get("probes", [])[:4]]
@@ -812,7 +880,8 @@ def build_graph(d: Deps) -> StateGraph:
                     "outcome": "completed", "_summary": "No data (proven)"}
         facts = compute_facts(r["columns"], r["types"], r["rows"])
         res = await d.llm.complete_structured(prompts.summary_messages(state["standalone"], state.get("sql_to_run") or "", r["columns"],
-                                                                       r["rows"], r["truncated"], facts_text(facts)),
+                                                                       r["rows"], r["truncated"], facts_text(facts),
+                                                                       why=state.get("answer_type") == "why"),
                                               ResultSummary, name="explain_results",
                                               on_delta=streamer(state["analysis_id"], "summary", "explain"))
         await _usage(state["analysis_id"], res)
@@ -863,5 +932,7 @@ def build_graph(d: Deps) -> StateGraph:
     g.add_edge("plan", "act")
     g.add_conditional_edges("act", route_act, {"explain_results": "explain_results", "plan": "plan", "give_up": "give_up", END: END})
     g.add_edge("explain_results", END)
-    g.add_edge("give_up", END)
+    # out of budget with a (warned) result: it still needs its chart and summary
+    g.add_conditional_edges("give_up", lambda s: "explain_results" if s.get("outcome") == "completed" and s.get("result") else END,
+                            {"explain_results": "explain_results", END: END})
     return g

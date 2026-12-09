@@ -152,3 +152,24 @@ async def test_system_catalog_query_is_refused_but_the_agent_can_retry(client, a
     a = await ask(client, app, "Revenue by country please")
     assert a["status"] == "completed" and a["attempts"][0]["rule"] == "system_catalog"
     assert a["steps"][0]["status"] == "failed" and "describe_table" in a["steps"][0]["observation"]
+
+
+async def test_out_of_budget_with_a_warned_result_still_gets_a_chart_and_summary(client, app, script):
+    # live failure: the budget ran out after a warned result; give_up returned it unexplained and the run stayed "running"
+    warned = step(sql="SELECT customer_id, ROUND(SUM(line_total), 2) AS spend_gbp FROM sales GROUP BY customer_id ORDER BY 2 DESC")
+    script.queue = [warned, *[step(sql=f"SELECT country, SUM(revenue{i}) FROM sales GROUP BY country") for i in range(10)]]
+    a = await ask(client, app, "Top customers by spend")
+    assert a["steps"][0]["status"] == "warning"
+    assert a["status"] == "completed", a
+    assert a["chart"] and a["chart"]["type"] and a["summary"]
+    assert any(c["severity"] == "warning" for c in a["checks"])
+
+
+async def test_aggregate_alias_in_group_by_is_removed_not_retried(client, app, script):
+    # live failure: `GROUP BY stock_code, description, total_revenue` resent ten times until the step budget ran out
+    script.queue = [step(sql="SELECT stock_code, description, SUM(line_total) AS total_revenue, COUNT(DISTINCT invoice_no) AS orders "
+                             "FROM sales GROUP BY stock_code, description, total_revenue ORDER BY total_revenue DESC LIMIT 3")]
+    a = await ask(client, app, "Top 3 products by revenue with their order counts")
+    assert a["status"] == "completed", a
+    assert a["steps"][0]["autofix"] == ["removed total_revenue from GROUP BY (it is an aggregate)"]
+    assert "GROUP BY stock_code, description ORDER BY" in a["sql"]

@@ -95,7 +95,16 @@ def _allowed(rows: list[list[Any]], facts: dict[str, Any]) -> set[float]:
     return vals
 
 
+_COUNTED = re.compile(r"(?<![\w.])(\d+(?:,\d{3})*)\s+(times|cancellations?|orders?|purchases?|sales|units|returns?|invoices?)\b", re.I)
+
+
 def summary_is_grounded(summary: str, rows: list[list[Any]], facts: dict[str, Any]) -> bool:
+    # "cancelled 10 times each" when the result had 10 rows and no counts: a count must come from the rows themselves,
+    # never from the row count or the small-number allowance
+    in_rows = _allowed(rows, {})
+    for m in _COUNTED.finditer(summary):
+        if float(m.group(1).replace(",", "")) not in in_rows:
+            return False
     allowed = _allowed(rows, facts)
     for n in _numbers(summary):
         if n in (0, 1, 2, 3, 4, 5, 10) and float(n).is_integer():   # small counting words ("top 5", "1 row") are fine

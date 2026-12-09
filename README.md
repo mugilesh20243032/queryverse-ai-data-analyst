@@ -52,10 +52,19 @@ When a query comes back empty or suspicious, the agent doesn't stop or guess. It
   - `retail` tables only; denied functions; column existence checked; `LIMIT` enforced.
   - **Unsafe SQL is never retried.**
 - **Least-privilege execution:** the `analyst_ro` role has SELECT on `retail` only and `default_transaction_read_only`. Every query runs in a `READ ONLY` transaction with a timeout and is always rolled back.
-- **Visualisation:** the chart type is chosen in code from the result's shape. The model never decides the encoding.
-  - Chart types: KPI tiles, bars, horizontal bars (long labels), line, area, donut, stacked and grouped bars, a heatmap (e.g. weekday × hour), scatter and histogram.
+- **Question types, decided in code before any query** (`services/question_type.py`). Every answer carries a label in the UI:
+  - **Answered** / **Answered with assumptions** (the SQL's assumptions are listed under it).
+  - **Why: measurable factors only.** "Why did the top 3 products make the most revenue?" The data records *what* happened, not why. The agent returns one row per item with measurable factors (orders, units, average price, distinct customers, growth) and the answer carries the notice "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes."
+  - **Not in the data.** "What is the cancellation reason?" No table or column holds a reason, so no query runs. The answer says so and offers questions the data *can* answer (when, where, which products) as one-click chips.
+  - **Too vague: pick one.** "Show me the data", "how are we doing?", "what's the best one?" name nothing to measure, so the agent asks instead of guessing, with suggested questions built from the dataset's examples.
+  - Under-specified but answerable questions ("show me the best selling products") still get an answer, with the assumption stated.
+- **Visualisation:** code lists every chart that is **valid** for the result; the question's intent (trend, share, ranking, distribution, relationship, geography, concentration) picks the default. The model never decides the encoding.
+  - **Column profiler:** each column gets a role: time, calendar (`order_year`, `month`), place, category, id, measure, share or quartile.
+  - **Chart types (17):** KPI tiles, bars, horizontal bars, line, area, donut, stacked and grouped bars, heatmap, scatter, histogram, **treemap** (shares of many parts), **pareto** (how concentrated a total is), **bar + line** (two measures on different scales, dual axes), **bubble** (three measures), **box plot** (spread per group, from raw values or precomputed quartiles) and a **world map** (countries; places that aren't countries, like "European Community", are listed, not dropped).
+  - Every chart says **why it was chosen** ("Bar + line: two measures on very different scales"), and each switcher option says what it's good for. The switcher offers **only the types that fit the data**, and saves your choice.
   - Long results (month, country, revenue) are pivoted into series, with at most 8 series plus "Other".
-  - The switcher offers **only the types that fit the data**, and saves your choice. PNG and CSV export (CSV is protected against formula injection).
+  - PNG and CSV export (CSV is protected against formula injection).
+  - An optional **chart agent** (`CHART_AGENT=true`) lets the model pick among the valid charts only. It is **off by default**: on the 30-question chart eval it agreed with the rules every time (see Evaluation).
   - The palette was checked with a colour-vision-deficiency validator in light and dark mode.
 - **Grounded answers:** any number in the model's summary that isn't in the data makes the UI show a computed summary instead.
 - **Admin login:**
@@ -216,7 +225,7 @@ Without the shared infra: `docker compose -f docker-compose.yml -f docker-compos
 1. Open http://localhost:4102 (the landing page), click **Start Exploring** and sign in. In **Query Studio**, click an example such as "Which 10 products generated the most revenue?".
    - Watch the **pipeline** advance on real server events and the **Agent** tab: the model's thought types itself out, then the action, the validated SQL and the result.
    - If the model sums raw `invoice_lines`, it is warned about cancellations and postage and rewrites the query on `sales`.
-2. Switch the chart (bars / horizontal bars / donut), download a PNG or CSV, then type **"show it as a table"**. The result is redrawn with no query.
+2. Switch the chart (only the types that fit: e.g. bars / map / treemap / pareto), read why the default was chosen, download a PNG or CSV, then type **"show it as a table"**. The result is redrawn with no query.
 3. Ask **"How much revenue did the regency cakestand make in Germany?"**.
    - The first query often filters `stock_code = 'REGENCY CAKESTAND'` and gets NULL.
    - The diagnosis shows that filter matches 0 rows and that the phrase occurs in `products.description` as 'REGENCY CAKESTAND 3 TIER'. The agent retries and answers.
@@ -241,9 +250,9 @@ curl -s -H "X-API-Key: dev-only-change-me" -H 'content-type: application/json' l
 ## Tests
 | Layer | Count | Command |
 |---|---|---|
-| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties, CTE column hint, unresolved references, repeated rows, fallback summary, alias and name repair, refused early not-in-data), auth, charts, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints (real Postgres, scripted model) | 224 | `docker compose run --rm --no-deps analyst-api pytest -q` |
-| Frontend (Vitest + RTL): answer view, proven-absent card, chart switcher, live trace, event folding, pivot/histogram/CSV, login, pipeline-from-events, schema model and inferred relationships, data grid, command palette, follow-up note and not-in-data card | 27 | `cd frontend && npm test` |
-| End-to-end (Playwright, real stack + model): landing, login, overview + schema explorer, Query Studio, chat follow-up with memory, proven no-data, blocked request, history/monitor/analytics/databases/sign-out, data browser, Chinook workspace, CSV upload | 11 journeys | `docker compose --profile e2e run --rm e2e` |
+| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties, CTE column hint, unresolved references, repeated rows, fallback summary, alias and name repair, refused early not-in-data), question types (why, vague, reason not recorded, ranking without its measure, invented counts in summaries), chart profiler and every chart rule, chart agent limited to valid charts, out-of-budget results, GROUP BY repair, auth, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints (real Postgres, scripted model) | 275 | `docker compose run --rm --no-deps analyst-api pytest -q` |
+| Frontend (Vitest + RTL): answer view, proven-absent card, chart switcher and chart reasons, chart-agent badge, world map with unmatched places, box plot, pareto/box/country-name helpers, answer labels, why notice, suggestion chips, live trace, event folding, pivot/histogram/CSV, login, pipeline-from-events, schema model and inferred relationships, data grid, command palette, follow-up note and not-in-data card | 38 | `cd frontend && npm test` |
+| End-to-end (Playwright, real stack + model): landing, login, overview + schema explorer, Query Studio, chat follow-up with memory, proven no-data, reason not recorded (label + suggestion chip), blocked request, history/monitor/analytics/databases/sign-out, data browser, Chinook workspace, CSV upload | 12 journeys | `docker compose --profile e2e run --rm e2e` |
 
 Key tests:
 - **Deep search:**
@@ -365,7 +374,49 @@ What changed between the columns:
 
 The set is small (60 turns), so one turn is about 2–3 points, and runs of the same code vary by a few turns. The point is the direction and the kinds of errors left, not a precise rate.
 
+**Regression check after the question-type and chart work** (`chat_results_after4.md`, same 60 turns): 91.7% of turns (93.3% before), standalone 100%, "not in the data" 100%, follow-ups 83.3% (86.7%). One turn: C2.2 ("the second most") is now right; C1.2 broke because the model joined `artist_id = album_id`, and C1.3 inherited the wrong artists. That is within the run-to-run variance described above, not a systematic regression.
+
+### Question types (why, vague, reason not recorded)
+Run: 2026-12-09 · same model and hardware · `python evals/run_chat_eval.py --file intents.jsonl --label <name>`.
+
+`evals/intents.jsonl` holds 12 chats (20 turns). Q1 is the reported retail chat: "which 10 products generated the most revenue?" → "why the top 3 products generated most revenue? what is the reason?" → "can i know how it generates the most revenue?" → "which products were cancelled most often?" → "what is the cancellation reason?". The rest are why follow-ups on all three datasets, vague questions, reason questions, and answerable controls.
+
+Scoring: a **why** turn is right if the answer says the data can't prove a cause *and* shows at least two measurable factors per item (or asks which to show). A **vague** turn is right if the agent asks instead of guessing. A **reason** turn is right if it says the reason isn't recorded.
+
+| Metric | Before | After |
+|---|---|---|
+| All turns (20) | 45.0% | **95.0%** |
+| Why questions answered with factors + caveat (5) | 0% | **100%** |
+| Vague questions: asks instead of guessing (3) | 33.3% | **100%** |
+| Reason not recorded, said so (3) | 25.0% | **100%** |
+| Answerable questions still answered | 87.5% | 87.5% |
+| Conversations with every turn right | 33.3% | **91.7%** |
+| Median latency per turn | 7.7 s | 6.2 s |
+
+Before, "why" questions were rewritten as "what are the reasons for…" and answered with a revenue list, or the summary invented facts ("each product was purchased 10 times", a count not in the rows). Vague questions ran an arbitrary query. "What is the cancellation reason?" listed cancelled products.
+
+**Still wrong:** Q1.4 ("which products were cancelled most often?") returned the 10 right products but without the count. The "ranking without the measure that ranks it" warning fired, and the model kept the answer anyway.
+
+The run also found two bugs that are now fixed and tested: a result kept after the step budget ran out was never explained, so the turn stayed "running" and the chat refused new messages; and the model resent `GROUP BY stock_code, description, total_revenue` (an aggregate's own alias) ten times. Code now removes that alias from GROUP BY and says so.
+
+### Chart choice
+Run: 2026-12-09 · `python evals/run_chart_eval.py --label <name>`. `evals/charts.jsonl` has 30 questions across the three datasets, each with its intent and the charts that would be right for it (the author's judgement, listed per case in the results). Each question runs through the full stack.
+
+| Metric | Before (shape only, 12 types) | Rules + intent, chart agent on | **Rules + intent (final)** |
+|---|---|---|---|
+| Default chart is a right one | 60.0% | 70.0% | **80.0%** |
+| A right chart is in the switcher | 63.3% | 73.3% | **80.0%** |
+| Chart types offered per answer | 3.5 | 4.2 | 4.3 |
+| Types used as a default | 7 | 11 | 11 |
+
+- **The chart agent** (`chart_results_after_agent.md` vs `chart_results_after_rules.md`, same code otherwise): the model kept the rules' choice on **all 30** questions, adding ~0.5 s per answer. It is off by default; the gain came from the profiler and the intent rules.
+- **Between the agent run and the final one**, two rule gaps the eval showed were fixed: a total with its share column (`total_revenue, share_of_total`) counted as two measures, so no donut was offered; and `order_year` was read as a measure instead of a calendar column.
+- **Still wrong (6):** most are the query's shape, not the chart. "How concentrated is revenue?" and "distribution of track lengths" were aggregated to a single row, so no pareto or histogram was possible. Track length per genre came back as one average per genre, not raw values for a box plot. Two "price vs length" / "value vs date" questions returned 500 raw rows, which get a table (the scatter rule stops at 200 rows). "Revenue trend for the top 3 countries" came back without the month.
+
 ## Limitations
+- "Why" answers show measurable factors, never causes: the data records what happened. Reasons (cancellations, returns, late shipments) are only reported as missing when no column holds one; a dataset that does record reasons gets a normal query.
+- Question types are decided by word rules. A question phrased in an unexpected way falls through to the agent as a normal question.
+- The world map covers countries only (Natural Earth 110m); cities and regions fall back to bars.
 - `qwen2.5-coder:3b` is small.
   - It follows diagnoses well, but it can still answer the wrong question with a valid query (i09). Checks catch empty and suspicious results, not a query that is well-formed but beside the point.
   - Summaries are number-checked, but names in the prose are not (one benchmark summary mentioned "Ireland" next to "EIRE").

@@ -59,6 +59,9 @@ class Analysis(Base):
     question: Mapped[str] = mapped_column(Text)
     standalone_question: Mapped[str | None] = mapped_column(Text)           # a follow-up rewritten with the chat's context
     context_turns: Mapped[list[int]] = mapped_column(JsonType, default=list, server_default="[]")   # earlier turns a follow-up used
+    answer_type: Mapped[str | None] = mapped_column(String(16))           # answer | why | vague | not_in_data
+    notice: Mapped[str | None] = mapped_column(Text)                      # shown above the answer ("the data doesn't record why")
+    suggestions: Mapped[list[str]] = mapped_column(JsonType, default=list, server_default="[]")   # questions offered to pick
     status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     # queued|running|completed|needs_clarification|rejected_unsafe|failed
     stage: Mapped[str | None] = mapped_column(String(40))

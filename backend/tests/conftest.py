@@ -77,6 +77,7 @@ class Script:
         self.queue: list[dict] = []
         self.follow_up: dict = {"thought": "It refines the previous question.", "is_follow_up": True, "standalone_question": ""}
         self.prompts: list[str] = []
+        self.chart_pick: dict = {"thought": "Keep it.", "chart": "table", "reason": ""}
 
     def __call__(self, messages, schema):
         self.calls.append(schema.__name__)
@@ -88,6 +89,8 @@ class Script:
             return {"summary": "Germany and France lead.", "key_findings": ["finding"]}
         if schema.__name__ == "FollowUp":
             return self.follow_up
+        if schema.__name__ == "ChartPick":
+            return self.chart_pick
         if self.queue:
             return self.queue.pop(0)
         if "poem" in question:
@@ -102,7 +105,7 @@ def settings() -> Settings:
     return Settings(database_url=SecretStr(APP_DB), readonly_database_url=SecretStr(RO_DB), api_key=SecretStr(KEY),
                     rate_limit_per_minute=10_000, log_json=False, query_timeout_ms=2000, langfuse_host=None,
                     admin_username="admin", admin_password=SecretStr("password"), max_agent_steps=8, max_query_attempts=4,
-                    datasets="retail,mini,not_loaded_yet")
+                    datasets="retail,mini,not_loaded_yet", chart_agent=False)
 
 
 @pytest.fixture(scope="session", autouse=True)

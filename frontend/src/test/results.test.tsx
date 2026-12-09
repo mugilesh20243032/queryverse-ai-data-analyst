@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../shared";
 import { FollowUpNote } from "../components/FollowUpNote";
@@ -24,7 +25,7 @@ const base: Analysis = {
 
 function wrap(ui: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><ToastProvider>{ui}</ToastProvider></QueryClientProvider>);
+  return render(<MemoryRouter><QueryClientProvider client={qc}><ToastProvider>{ui}</ToastProvider></QueryClientProvider></MemoryRouter>);
 }
 
 describe("Results", () => {
@@ -53,7 +54,7 @@ describe("Results", () => {
 
   it("asks for clarification when the question is out of scope", () => {
     wrap(<Results a={{ ...base, status: "needs_clarification", error: "Ask about the retail data." }} />);
-    expect(screen.getByText(/can't be answered from the dataset/i)).toBeInTheDocument();
+    expect(screen.getByText("Not about this dataset")).toBeInTheDocument();
   });
 
   it("records feedback", async () => {
@@ -108,7 +109,7 @@ describe("chat memory", () => {
   it("explains when the data doesn't hold the information asked for", () => {
     wrap(<Results a={{ ...base, status: "needs_clarification", error_code: "not_in_data",
       error: "Chinook has no likes or ratings; the closest measure is purchases." }} />);
-    expect(screen.getByText("The data doesn't hold this information")).toBeInTheDocument();
+    expect(screen.getByText("Not in the data")).toBeInTheDocument();
     expect(screen.getByText(/closest measure is purchases/)).toBeInTheDocument();
   });
 });

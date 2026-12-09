@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None, overrides: Overrides | None = N
             deps = Deps(llm=o.llm or base, sql_llm=sql_llm, executor=executor, catalog=catalog, max_repairs=s.max_repairs,
                         max_rows=s.max_rows, max_steps=s.max_agent_steps, max_queries=s.max_query_attempts,
                         time_budget_s=s.agent_time_budget_s, data_facts=await data_facts(executor, catalog),
-                        title=meta.title, notes=meta.notes)
+                        title=meta.title, notes=meta.notes, examples=list(meta.examples), chart_agent=s.chart_agent)
             ws = Workspace(meta=meta, catalog=catalog, tools=DataTools(catalog, executor), runner=AnalysisRunner(deps, name))
             workspaces[name] = ws
             return ws

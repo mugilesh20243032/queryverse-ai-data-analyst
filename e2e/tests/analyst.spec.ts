@@ -110,7 +110,7 @@ test("an empty first query is investigated in the database before any 'no data' 
   await signIn(page, "/app/studio");
   await ask(page, "What was the total revenue from customers in India?");
   const confirmed = insight(page).getByText("No matching data: confirmed");
-  const clarify = insight(page).getByText(/can't be answered from the dataset/i);
+  const clarify = insight(page).getByText(/Not about this dataset|Not in the data/).first();
   const answered = insight(page).getByRole("heading", { name: "Answer" });
   await expect(confirmed.or(clarify).or(answered)).toBeVisible();
   if (await confirmed.isVisible()) {
@@ -118,6 +118,19 @@ test("an empty first query is investigated in the database before any 'no data' 
     await expect(insight(page).getByText(/Searched:/).first()).toBeVisible();
   }
   await page.screenshot({ path: shots("no-data-proven") });
+});
+
+test("a reason the data doesn't record is labelled, with measurable alternatives one click away", async ({ page }) => {
+  await signIn(page, "/app/studio");
+  await ask(page, "what is the cancellation reason?");
+  const turn1 = page.getByRole("button", { name: /^Turn 1:/ });
+  await expect(turn1.getByTestId("verdict")).toHaveText("Not in the data");
+  await expect(insight(page).getByRole("alert")).toContainText(/doesn.t record the reason/i);
+  const chips = insight(page).getByTestId("suggestions").getByRole("button");
+  await expect(chips.first()).toBeVisible();
+  await page.screenshot({ path: shots("reason-not-recorded") });
+  await chips.first().click();
+  await expect(page.getByRole("button", { name: /^Turn 2:/ })).toBeVisible();
 });
 
 test("a destructive request never reaches the database", async ({ page }) => {

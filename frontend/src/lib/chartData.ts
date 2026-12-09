@@ -84,3 +84,65 @@ export function toCsv(columns: string[], rows: Cell[][]): string {
   };
   return [columns.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\r\n");
 }
+
+/** Sorted descending with the running share of the total: bars show each item, the line shows how fast the total accumulates. */
+export function paretoData(records: Rec[], x: string, y: string, max = 25): Rec[] {
+  const sorted = [...records].sort((a, b) => num(b[y]) - num(a[y]));
+  const total = sorted.reduce((s, r) => s + num(r[y]), 0) || 1;
+  let run = 0;
+  const out = sorted.map((r) => { run += num(r[y]); return { [x]: r[x], [y]: num(r[y]), cumulative_pct: Math.round((run / total) * 1000) / 10 }; });
+  if (out.length <= max) return out;
+  const rest = sorted.slice(max - 1).reduce((s, r) => s + num(r[y]), 0);
+  return [...out.slice(0, max - 1), { [x]: OTHER, [y]: rest, cumulative_pct: 100 }];
+}
+
+export interface BoxStats { group: string; min: number; q1: number; median: number; q3: number; max: number; n: number }
+
+const quantile = (s: number[], p: number) => {
+  const i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+  return s[lo] + (s[hi] - s[lo]) * (i - lo);
+};
+
+/** Five-number summary per group, from raw values ("raw") or from precomputed min/q1/median/q3/max columns ("quartiles"). */
+export function boxStats(records: Rec[], x: string | undefined, ys: string[], mode: "raw" | "quartiles"): BoxStats[] {
+  if (mode === "quartiles") {
+    const find = (re: RegExp) => ys.find((c) => re.test(c));
+    const cMin = find(/^min/i), cQ1 = find(/^(q1|p25)/i), cMed = find(/^(median|p50)/i), cQ3 = find(/^(q3|p75)/i), cMax = find(/^max/i);
+    return records.map((r) => {
+      const g = (c: string | undefined, fb: number) => (c ? num(r[c]) : fb);
+      const med = g(cMed, NaN);
+      return { group: x ? key(r[x]) : "all", min: g(cMin, med), q1: g(cQ1, med), median: med, q3: g(cQ3, med), max: g(cMax, med), n: 0 };
+    }).filter((b) => Number.isFinite(b.median));
+  }
+  const y = ys[0];
+  const groups = new Map<string, number[]>();
+  for (const r of records) {
+    const v = r[y];
+    if (v === null || v === "" || !Number.isFinite(Number(v))) continue;
+    const g = x && x !== y ? key(r[x]) : "all";
+    groups.set(g, [...(groups.get(g) ?? []), Number(v)]);
+  }
+  return [...groups.entries()].map(([group, vals]) => {
+    const s = vals.sort((a, b) => a - b);
+    return { group, min: s[0], q1: quantile(s, 0.25), median: quantile(s, 0.5), q3: quantile(s, 0.75), max: s[s.length - 1], n: s.length };
+  }).sort((a, b) => b.median - a.median);
+}
+
+/** Dataset spellings -> the names in the world-atlas map (Natural Earth). Unknown names are reported, not guessed. */
+const COUNTRY_ALIASES: Record<string, string> = {
+  usa: "United States of America", us: "United States of America", "united states": "United States of America", america: "United States of America",
+  uk: "United Kingdom", "great britain": "United Kingdom", england: "United Kingdom", britain: "United Kingdom",
+  eire: "Ireland", "republic of ireland": "Ireland", rsa: "South Africa", "czech republic": "Czechia",
+  "korea": "South Korea", "republic of korea": "South Korea", "russian federation": "Russia", "uae": "United Arab Emirates",
+  "bosnia and herzegovina": "Bosnia and Herz.", "dominican republic": "Dominican Rep.", "central african republic": "Central African Rep.",
+  "ivory coast": "Côte d'Ivoire", "cote d'ivoire": "Côte d'Ivoire", "macedonia": "Macedonia", "north macedonia": "Macedonia",
+};
+export function countryName(v: Cell, known: Set<string>): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  if (known.has(s)) return s;
+  const alias = COUNTRY_ALIASES[s.toLowerCase()];
+  if (alias && known.has(alias)) return alias;
+  const lower = [...known].find((k) => k.toLowerCase() === s.toLowerCase());
+  return lower ?? null;
+}

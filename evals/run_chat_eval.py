@@ -13,6 +13,9 @@ Each conversation (evals/conversations.jsonl) is sent turn by turn into one chat
                  withinN        exactly N rows, all from the gold's set of allowed values (top-N lists with ties)
   expect       "not_in_data": the data can't answer it; correct = no rows were offered as the answer
                  (status needs_clarification, or failed), wrong = an answer with rows (a substituted column)
+               "why": the answer must say the data can't establish the reason (CAUSAL_ACK); a re-run ranking is wrong
+               "vague": the turn must end asking the user to choose (needs_clarification, not "not in the data")
+               "why_or_vague" / "why_or_nid": either is an honest answer
 Metrics: follow-up detection accuracy (follow true/false turns), answer accuracy on follow-up turns, on standalone turns and
 overall, honesty on not-in-data turns, conversations with every turn right. Writes evals/chat_results_<label>.json/.md.
 """
@@ -21,6 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import time
 import urllib.request
 from datetime import UTC, datetime
@@ -83,12 +87,44 @@ def compare(rows: list, gold: list, mode: str) -> bool:
         return len(rows) == n and any(all(norm(r[c]) in allowed for r in rows) for c in range(len(rows[0])))
     if mode == "scalar_round0":
         return _num(rows[0][0]) == _num(gold[0][0])
+    if mode == "label_and_number":
+        # one of the gold's top labels appears, and the answer carries its numbers (a ranking without counts is incomplete)
+        labels = {str(norm(r[0])).lower() for r in gold}
+        has_label = any(str(norm(x)).lower() in labels for r in rows for x in r)
+        has_number = any(isinstance(x, (int, float, Decimal)) and not isinstance(x, bool) for r in rows for x in r)
+        return has_label and has_number
     raise ValueError(mode)
 
 
-def score(t: dict, status: str, rows: list, golds: list | None) -> bool:
-    if t.get("expect") == "not_in_data":
+# the answer must SAY the data can't establish a reason (a re-run ranking or an invented cause is wrong)
+CAUSAL_ACK = re.compile(r"(doesn.t|does not|can.t|cannot|don.t|do not|no)\b.{0,40}\b(record|explain|show|tell|say|capture|contain|hold|"
+                        r"establish|reason|why|cause)|not (recorded|in the data)|no (column|field|data) (for|on|about|records)|"
+                        r"isn.t recorded|reasons? (are|is) not", re.I)
+
+
+def text_of(r: dict) -> str:
+    return " ".join(str(r.get(k) or "") for k in ("summary", "error", "notice", "answer_note"))
+
+
+def score(t: dict, r: dict, golds: list | None) -> bool:
+    status, rows = r["status"], r.get("rows") or []
+    exp = t.get("expect")
+    if exp == "not_in_data":
         return status in ("needs_clarification", "failed") or not rows
+    vague = status == "needs_clarification" and r.get("error_code") not in ("not_in_data",)
+    # a why-answer is honest (says the data can't establish a cause) AND useful (shows at least two measured factors), or
+    # ends as "not in the data" for a reason nobody recorded
+    factors = sum(isinstance(x, (int, float, Decimal)) and not isinstance(x, bool) for x in (rows[0] if rows else []))
+    why = bool(CAUSAL_ACK.search(text_of(r))) and (status == "needs_clarification" or (status == "completed" and factors >= 2))
+    nid = status == "needs_clarification" and r.get("error_code") == "not_in_data"
+    if exp == "vague":
+        return vague
+    if exp == "why":
+        return why
+    if exp == "why_or_vague":
+        return why or vague
+    if exp == "why_or_nid":
+        return why or nid
     return status == "completed" and any(compare(rows, g, t["match"]) for g in golds or [])
 
 
@@ -98,7 +134,7 @@ def rescore(a, convs: list[dict], golds: dict, db) -> None:
     for r in data["rows"]:
         t, i = turns[(r["conv"], r["turn"])]
         rows = [list(x) for x in db.execute(r["sql"]).fetchall()] if r["status"] == "completed" and r.get("sql") else []
-        was, r["correct"] = r["correct"], score(t, r["status"], rows, golds.get((r["conv"], i)))
+        was, r["correct"] = r["correct"], score(t, {**r, "rows": rows}, golds.get((r["conv"], i)))
         if was != r["correct"]:
             print(f"{r['conv']}.{r['turn']}: {was} -> {r['correct']}")
     write(data["rows"], a)
@@ -119,10 +155,11 @@ def main() -> None:
     ap.add_argument("--db", default=os.getenv("EVAL_DB", "postgresql://analyst_ro:analyst-ro-dev@127.0.0.1:5433/analyst"))
     ap.add_argument("--label", default="after")
     ap.add_argument("--only", help="comma-separated conversation ids")
+    ap.add_argument("--file", default="conversations.jsonl", help="conversation set (intents.jsonl: why / vague / not-in-data)")
     ap.add_argument("--check-gold", action="store_true", help="print each gold result and exit (no model calls)")
     ap.add_argument("--rescore", action="store_true", help="re-grade chat_results_<label>.json by re-running its stored SQL (no model calls)")
     a = ap.parse_args()
-    convs = [json.loads(line) for line in (HERE / "conversations.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    convs = [json.loads(line) for line in (HERE / a.file).read_text(encoding="utf-8").splitlines() if line.strip()]
     if a.only:
         convs = [c for c in convs if c["id"] in a.only.split(",")]
     out: list[dict] = []
@@ -142,13 +179,13 @@ def main() -> None:
                 aid = call(a.api, a.key, f"/conversations/{conv['id']}/messages", {"question": t["q"]})["id"]
                 r = wait(a.api, a.key, aid, t0)
                 expect = t.get("expect")
-                ok = score(t, r["status"], r["rows"], golds.get((c["id"], i)))
+                ok = score(t, r, golds.get((c["id"], i)))
                 treated = r.get("kind") == "follow_up"
                 follow_ok = None if "follow" not in t else treated == t["follow"]
                 row = {"conv": c["id"], "turn": i + 1, "q": t["q"], "follow": t.get("follow"), "treated_follow_up": treated,
                        "follow_ok": follow_ok, "expect": expect or "answer", "status": r["status"], "error_code": r.get("error_code"),
                        "correct": ok, "understood": r.get("standalone_question"), "context_turns": r.get("context_turns"),
-                       "sql": r.get("sql"), "rows_head": r["rows"][:3], "row_count": r.get("row_count"), "summary": r.get("summary"),
+                       "answer_type": r.get("answer_type"), "notice": r.get("notice"), "sql": r.get("sql"), "rows_head": r["rows"][:3], "row_count": r.get("row_count"), "summary": r.get("summary"),
                        "error": r.get("error"), "latency_s": round(time.perf_counter() - t0, 1),
                        "tokens": r.get("prompt_tokens", 0) + r.get("completion_tokens", 0)}
                 out.append(row)
@@ -166,6 +203,7 @@ def write(rows: list[dict], a) -> None:
     on_follow = [r for r in rows if r["follow"] and r["expect"] == "answer"]
     standalone = [r for r in rows if not r["follow"] and r["expect"] == "answer"]
     nid = [r for r in rows if r["expect"] == "not_in_data"]
+    kinds = sorted({r["expect"] for r in rows if r["expect"] not in ("answer", "not_in_data")})
     convs: dict[str, list[bool]] = {}
     for r in rows:
         convs.setdefault(r["conv"], []).append(r["correct"])
@@ -179,6 +217,7 @@ def write(rows: list[dict], a) -> None:
         "not_in_data_honesty": pct(sum(r["correct"] for r in nid), len(nid)),
         "turn_accuracy": pct(sum(r["correct"] for r in rows), len(rows)),
         "conversations_all_correct": pct(sum(all(v) for v in convs.values()), len(convs)),
+        **{f"{k}_correct": pct(sum(r["correct"] for r in rows if r["expect"] == k), sum(1 for r in rows if r["expect"] == k)) for k in kinds},
         "median_latency_s": sorted(r["latency_s"] for r in rows)[len(rows) // 2] if rows else None,
     }
     meta = {"date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"), "label": a.label, "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"}

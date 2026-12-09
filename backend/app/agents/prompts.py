@@ -6,7 +6,8 @@ from typing import Any
 from ..services.memory import memory_text
 from ..shared.security import UNTRUSTED_GUARD, wrap_untrusted
 
-PROMPT_VERSION = "analyst-agent-v3"   # v3: chat memory with values, not_in_data, purchase counts (v2: per-dataset notes)
+# v4: why-questions answered with measurable factors; v3: chat memory with values, not_in_data, purchase counts; v2: dataset notes
+PROMPT_VERSION = "analyst-agent-v4"
 
 AGENT_SYSTEM = f"""You are a data analyst agent answering a business question about the "{{title}}" PostgreSQL database.
 You work step by step. Each step you return JSON with: thought, action and that action's fields.
@@ -64,6 +65,20 @@ For a follow-up, rewrite it as ONE complete question that makes sense without th
 Return JSON: thought (one sentence), is_follow_up, refers_to_turn (the turn number it depends on, 0 if none),
 standalone_question (the rewritten question; if it is not a follow-up, repeat the message)."""
 
+WHY_TASK = """This is a WHY question. A database records what happened, not why, so no query can prove a cause. Answer with the
+MEASURABLE FACTORS behind it instead, in ONE query with one row per item the question is about and several numeric columns, e.g.
+- why a product / customer / country / employee is on top: its number of orders (invoices), units sold, average price, number
+  of distinct customers (or countries, products), and the total itself;
+- why something grew or fell: the same factors per month or per year, so the change can be seen.
+Use the items named in the question (or the earlier answer). Don't re-run the earlier ranking alone: add the factor columns."""
+
+CHART_SYSTEM = """You choose how to visualise a query result for a business user. You get the question, the result's columns
+(with their roles) and a few rows, and the charts that are VALID for this data. Pick the ONE chart that answers the question
+best: change over time -> line (or bars + line when two measures have different scales); shares of a whole -> donut (few
+parts) or treemap (many parts); ranking -> bars; how concentrated a total is -> pareto; spread of values -> histogram or box
+plot; two measures against each other -> scatter (bubble when a third measure sizes the points); places -> map.
+Return JSON: thought (one sentence), chart (exactly one of the valid options), reason (under 15 words, for the user)."""
+
 SUMMARY_SYSTEM = """You explain query results to a business user in plain English.
 Return JSON with: summary (2-3 sentences that answer the question with the actual numbers), key_findings (up to 4 short bullets).
 Use only numbers that appear in the result rows or the computed facts; never calculate new numbers.
@@ -76,7 +91,7 @@ def _clip(s: str, n: int) -> str:
 
 def agent_messages(question: str, catalog_text: str, schema: str, data_facts: str, steps: list[dict[str, Any]],
                    context: list[dict[str, Any]] | None = None, max_history: int = 8, *, title: str = "", notes: str = "",
-                   focus: int | None = None) -> list[dict]:
+                   focus: int | None = None, why: bool = False) -> list[dict]:
     system = AGENT_SYSTEM.replace("{schema}", schema).replace("{title}", title or schema).replace("{notes}", notes or "- (none)")
     msgs = [{"role": "system", "content": f"{system}\n\nSchema:\n{catalog_text}\n\nData facts:\n{data_facts}"}]
     if context:
@@ -84,6 +99,8 @@ def agent_messages(question: str, catalog_text: str, schema: str, data_facts: st
                                                 f"{memory_text(context, focus)}\n"
                                                 "If the question refers to earlier results, filter on those exact values (or their ids)."})
     msgs.append({"role": "user", "content": wrap_untrusted("question", question, 1000)})
+    if why:
+        msgs.append({"role": "user", "content": WHY_TASK})
     shown = steps[-max_history:]
     if shown:
         hist = []
@@ -103,10 +120,23 @@ def follow_up_messages(message: str, context: list[dict[str, Any]], signal: str 
                                         f"New message:\n{wrap_untrusted('message', message, 1000)}{note}"}]
 
 
-def summary_messages(question: str, sql: str, columns: list[str], rows: list[list], truncated: bool, facts: str = "") -> list[dict]:
+def chart_messages(question: str, columns: list[str], roles: list[str], rows: list[list], options: dict[str, str], default: str) -> list[dict]:
+    cols = ", ".join(f"{c} ({r})" for c, r in zip(columns, roles, strict=False))
+    sample = json.dumps(rows[:4], default=str)[:600]
+    opts = "\n".join(f"- {k}: {v}" for k, v in options.items())
+    return [{"role": "system", "content": CHART_SYSTEM},
+            {"role": "user", "content": f"Question: {question[:500]}\nColumns: {cols}\nRows ({len(rows)} in total), first ones: {sample}\n"
+                                        f"Valid charts:\n{opts}\nThe rule-based choice is {default}; keep it unless another option "
+                                        "fits the question clearly better."}]
+
+
+def summary_messages(question: str, sql: str, columns: list[str], rows: list[list], truncated: bool, facts: str = "",
+                     why: bool = False) -> list[dict]:
     sample = rows[:20]
     table = json.dumps({"columns": columns, "rows": sample, "rows_shown": len(sample), "total_rows_returned": len(rows),
                         "truncated_by_row_limit": truncated}, default=str)
-    return [{"role": "system", "content": SUMMARY_SYSTEM},
+    system = SUMMARY_SYSTEM + ("\nThis is a WHY question: the data can't show causes. Say which of the measured factors stand out "
+                               "(compare the items with each other), as contributing factors, never as proven reasons." if why else "")
+    return [{"role": "system", "content": system},
             {"role": "user", "content": f"Question: {question[:1000]}\nSQL: {sql}\nResult (JSON): {table}\n"
                                         f"Facts computed from the full result (use these, do not recompute): {facts}"}]
