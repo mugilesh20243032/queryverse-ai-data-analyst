@@ -60,7 +60,7 @@ export function Workbench({ a }: { a: Analysis }) {
                   : ["queued", "running"].includes(a.status) ? "Results appear here once the query has run." : "No confirmed result for this question."}
               </div>
             ))}
-            {tab === "viz" && hasChart && <div className="h-full overflow-auto p-3"><ChartView key={a.id} a={a} /></div>}
+            {tab === "viz" && hasChart && <div className="h-full overflow-auto p-3"><ChartView key={a.id} a={a} table={<DataGrid columns={a.columns} types={a.column_types} rows={a.rows} />} /></div>}
             {tab === "json" && (
               <div className="relative h-full overflow-auto">
                 <div className="absolute right-3 top-2"><CopyButton text={json} label="Copy JSON" /></div>

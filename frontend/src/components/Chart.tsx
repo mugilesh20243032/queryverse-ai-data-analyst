@@ -343,7 +343,8 @@ export function ChartBody({ type, a, records }: { type: ChartType; a: Analysis; 
   return <ResponsiveContainer width="100%" height="100%">{Plot({ type, a, records }) as ReactElement}</ResponsiveContainer>;
 }
 
-export function ChartView({ a, persist = true }: { a: Analysis; persist?: boolean }) {
+/** `table`: what to show when "Table only" is picked. Without it the page must already show the table below the chart. */
+export function ChartView({ a, persist = true, table }: { a: Analysis; persist?: boolean; table?: ReactNode }) {
   const initial = normaliseType(a.chart?.type);
   const [type, setType] = useState<ChartType>(initial);
   const ref = useRef<HTMLDivElement>(null);
@@ -416,7 +417,8 @@ export function ChartView({ a, persist = true }: { a: Analysis; persist?: boolea
         </div>
         {actions}
       </figcaption>
-      {type === "table" ? <p className="px-4 py-6 text-sm text-muted">Chart hidden. The full result is in the table below.</p> : (
+      {type === "table" ? (table ? <div className="h-[420px]" data-testid="chart-table">{table}</div>
+        : <p className="px-4 py-6 text-sm text-muted">Chart hidden. The full result is in the table below.</p>) : (
         <div ref={ref} className="p-3" style={{ height }} data-chart-type={type}>
           <ChartBody type={type} a={a} records={records} />
         </div>

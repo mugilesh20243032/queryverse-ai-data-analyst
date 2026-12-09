@@ -78,6 +78,16 @@ describe("chart view", () => {
     expect(document.querySelector("[data-chart-type='pareto']")).not.toBeNull();
   });
 
+  it("'Table only' shows the table where the page has none below the chart, and points below where it does", () => {
+    const a = { ...base, chart: { ...base.chart!, type: "table" as const } };
+    const { unmount } = wrap(<ChartView a={a} persist={false} table={<p>the grid</p>} />);
+    expect(screen.getByTestId("chart-table")).toHaveTextContent("the grid");
+    expect(screen.queryByText(/in the table below/)).toBeNull();
+    unmount();
+    wrap(<ChartView a={a} persist={false} />);
+    expect(screen.getByText(/full result is in the table below/)).toBeInTheDocument();
+  });
+
   it("draws a world map and lists places that aren't countries on it", async () => {
     wrap(<ChartView a={{ ...base, chart: { ...base.chart!, type: "map" } }} persist={false} />);
     expect(await screen.findByRole("img", { name: /revenue by country on a world map/i })).toBeInTheDocument();

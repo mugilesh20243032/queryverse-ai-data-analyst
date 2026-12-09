@@ -243,7 +243,8 @@ def choose_chart(columns: list[str], types: list[str], rows: list[list[Any]], qu
         labels = [str(r[xi]) for r in rows]
         if len(rows) > 12 or (labels and sum(map(len, labels)) / len(labels) > 16):
             t = "hbar"            # long product names / many categories read better horizontally
-    out: dict[str, Any] = {"type": t, "alternatives": alts, "reason": reason_for(t, intent, opt)}
+    reason = f"{LABEL.get(t, t)}: as you asked." if want and want == t else reason_for(t, intent, opt)
+    out: dict[str, Any] = {"type": t, "alternatives": alts, "reason": reason}
     if intent:
         out["intent"] = intent
     for k in ("x", "y", "series", "size", "label", "box"):

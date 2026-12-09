@@ -83,7 +83,9 @@ def test_text_months_are_time_not_categories():
 def test_every_choice_explains_itself_and_stays_within_the_valid_options():
     rows = [[c, 10.0 + i] for i, c in enumerate(COUNTRIES[:4])]
     c = choose_chart(["country", "revenue"], ["text", "numeric"], rows, "share of revenue", prefer="map")
-    assert c["type"] == "map" and c["reason"].startswith("Map:")
+    assert c["type"] == "map" and c["reason"] == "Map: as you asked."
+    asked = choose_chart(["country", "revenue"], ["text", "numeric"], rows, "show that as a table", prefer="table")
+    assert asked["type"] == "table" and asked["reason"] == "Table: as you asked."
     bad = choose_chart(["country", "revenue"], ["text", "numeric"], rows, prefer="box")
     assert bad["requested_unavailable"] == "box" and bad["type"] in bad["alternatives"]
 
