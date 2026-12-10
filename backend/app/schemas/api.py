@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class QuestionIn(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     dataset: str | None = Field(default=None, max_length=63)       # default dataset when omitted (the evaluation platform)
+    mode: Literal["question", "analysis"] | None = None             # None: deep analysis when the wording asks for one
 
     @field_validator("question")
     @classmethod
@@ -32,6 +33,10 @@ class AnalysisOut(BaseModel):
     answer_type: str | None = None
     notice: str | None = None
     suggestions: list[str] = []
+    insights: list[dict[str, Any]] = []
+    mode: str = "question"
+    sections: list[dict[str, Any]] = []
+    report: dict[str, Any] | None = None
     status: str
     stage: str | None
     tables_used: list[str]

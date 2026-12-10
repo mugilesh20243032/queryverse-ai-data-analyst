@@ -62,6 +62,10 @@ class Analysis(Base):
     answer_type: Mapped[str | None] = mapped_column(String(16))           # answer | why | vague | not_in_data
     notice: Mapped[str | None] = mapped_column(Text)                      # shown above the answer ("the data doesn't record why")
     suggestions: Mapped[list[str]] = mapped_column(JsonType, default=list, server_default="[]")   # questions offered to pick
+    insights: Mapped[list[dict[str, Any]]] = mapped_column(JsonType, default=list, server_default="[]")   # computed in code
+    mode: Mapped[str] = mapped_column(String(16), default="question", server_default="question")     # question | analysis
+    sections: Mapped[list[dict[str, Any]]] = mapped_column(JsonType, default=list, server_default="[]")   # deep analysis angles
+    report: Mapped[dict[str, Any] | None] = mapped_column(JsonType)        # deep analysis: headline, findings, caveats
     status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     # queued|running|completed|needs_clarification|rejected_unsafe|failed
     stage: Mapped[str | None] = mapped_column(String(40))

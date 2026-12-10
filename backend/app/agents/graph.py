@@ -33,6 +33,7 @@ from ..services import events
 from ..services.charts import LABEL, choose_chart, normalise_type, profile, revisualize_request
 from ..services.charts import WHY as WHY_CHART
 from ..services.data_tools import DataTools, Observation, ToolError
+from ..services.insights import allowed_numbers, compute_insights, insights_text
 from ..services.intent import follow_up_signal, unresolved_reference, unsafe_request
 from ..services.investigation import Check, Diagnoser, check_result
 from ..services.memory import answer_labels, last_answered, repair_names
@@ -43,8 +44,11 @@ from ..services.sql_validator import validate_sql
 from ..services.summary_guard import compute_facts, facts_text, fallback_summary, is_identifier, summary_is_grounded
 from ..shared.errors import AppError
 from ..shared.llm import LLMClient, LLMResult
+from ..shared.logging import get_logger
 from . import prompts
 
+log = get_logger("graph")
+PARTIAL_WORDS = re.compile(r"\b(incomplete|partial|only covers|data ends|data starts|not comparable)\b", re.I)
 RANKING = re.compile(r"\b(most|least|top|bottom|fewest|highest|lowest|best|worst|often|frequently|largest|smallest|biggest)\b", re.I)
 
 # Stop immediately on these: they try to change data, run server functions or escape the dataset. Reading a system catalog
@@ -379,6 +383,76 @@ async def tie_info(sql_text: str, columns: list[str], rows: list[list[Any]], d: 
     except Exception:   # noqa: BLE001 - the tie check is best effort and never blocks an answer
         return None
     return {"count": n, "column": columns[idx], "value": value} if n > 1 else None
+
+
+_COVERAGE: dict[tuple[str, str, str], dict[str, Any] | None] = {}
+
+
+async def insight_context(sql_text: str, columns: list[str], rows: list[list[Any]], d: Deps
+                          ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, set[str] | None]:
+    """What the insights need beyond the rows: which measures may be summed (SUM/COUNT, not AVG or a ratio), the totals
+    behind a cut-off ranking (the same query without its LIMIT), and the date span of the date column the query reads
+    (to flag an incomplete first or last period). Best effort: any failure just means fewer insights."""
+    import sqlglot
+    from sqlglot import exp
+    try:
+        tree = sqlglot.parse_one(sql_text, read="postgres")
+    except Exception:   # noqa: BLE001
+        return None, None, None
+    if not isinstance(tree, exp.Select):
+        return None, None, None
+    additive: set[str] | None = None      # None: decide by column name (an outer SELECT over a WITH query has no aggregates)
+    if any(p.find(exp.AggFunc) is not None for p in tree.expressions):
+        additive = set()
+        for proj in tree.expressions:
+            inner = proj.unalias()
+            agg = inner.find(exp.AggFunc)
+            if isinstance(agg, (exp.Sum, exp.Count)) and inner.find(exp.Div) is None:
+                additive.add(proj.alias_or_name)
+    scope: dict[str, Any] | None = None
+    lim = tree.args.get("limit")
+    try:
+        n_lim = int(lim.expression.name) if lim is not None else None
+    except (ValueError, AttributeError):
+        n_lim = None
+    from ..services.insights import NON_ADDITIVE
+    cand = additive if additive is not None else {
+        c for i, c in enumerate(columns)
+        if rows and isinstance(rows[0][i], (int, float)) and not isinstance(rows[0][i], bool) and not NON_ADDITIVE.search(c) and not is_identifier(c)}
+    measures = [c for c in columns if c in cand]
+    if n_lim and len(rows) == n_lim and len(rows) > 1 and measures:
+        inner_q = tree.copy()
+        inner_q.set("limit", None)
+        inner_q.set("order", None)
+        sums = ", ".join(f'sum(t."{c.replace(chr(34), chr(34) * 2)}") AS "s{i}"' for i, c in enumerate(measures))
+        probe = f"SELECT count(*) AS n, {sums} FROM ({inner_q.sql(dialect='postgres')}) AS t"
+        v = validate_sql(probe, d.catalog.column_map(), max_rows=d.max_rows, allowed_schema=d.catalog.schema)
+        if v.ok:
+            try:
+                r = (await d.executor.run(v.sql or probe)).rows[0]
+                scope = {"count": int(r[0]), "totals": {c: float(r[i + 1]) for i, c in enumerate(measures) if r[i + 1] is not None}}
+            except Exception:   # noqa: BLE001
+                scope = None
+    coverage: dict[str, Any] | None = None
+    tables, alias = query_tables(sql_text, d.catalog)
+    for col in tree.find_all(exp.Column):
+        name = col.name.lower()
+        cands = [alias[col.table.lower()]] if col.table and col.table.lower() in alias else tables
+        table = next((t for t in cands if any(c.name.lower() == name and ("date" in c.type.lower() or "timestamp" in c.type.lower())
+                                             for c in d.catalog.tables[t].columns)), None)
+        if not table:
+            continue
+        key = (d.catalog.schema, table, name)
+        if key not in _COVERAGE:
+            try:
+                r = (await d.executor.run(f'SELECT min("{name}"), max("{name}") FROM "{d.catalog.schema}"."{table}"')).rows[0]
+                from ..services.insights import _as_date
+                _COVERAGE[key] = {"min": _as_date(r[0]), "max": _as_date(r[1]), "column": f"{table}.{name}"}
+            except Exception:   # noqa: BLE001
+                _COVERAGE[key] = None
+        coverage = _COVERAGE[key]
+        break
+    return scope, coverage, additive
 
 
 class AnalystState(TypedDict, total=False):
@@ -863,6 +937,15 @@ def build_graph(d: Deps) -> StateGraph:
         return {**chart, "type": pick, "reason": f"{LABEL[pick]}: {reason[0].lower() + reason[1:]}.", "picked_by": "agent",
                 "rule_choice": chart["type"]}
 
+    async def result_insights(sql_text: str, r: dict[str, Any]) -> list[dict[str, Any]]:
+        try:
+            scope, coverage, additive = await insight_context(sql_text, r["columns"], r["rows"], d)
+            return [i.as_dict() for i in compute_insights(r["columns"], r["types"], r["rows"], scope=scope, coverage=coverage,
+                                                          additive=additive)]
+        except Exception:   # noqa: BLE001 - insights are an addition; an answer never fails because of them
+            log.warning("insights_failed", error_type="insight_error")
+            return []
+
     @node("explain_results")
     async def explain_results(state: AnalystState) -> dict:
         r = state["result"] or {}
@@ -879,21 +962,30 @@ def build_graph(d: Deps) -> StateGraph:
             return {"result": {**r, "chart": table_only, "summary": summary, "key_findings": evidence[:4], "summary_source": "computed"},
                     "outcome": "completed", "_summary": "No data (proven)"}
         facts = compute_facts(r["columns"], r["types"], r["rows"])
+        insights = await result_insights(state.get("sql_to_run") or "", r)
         res = await d.llm.complete_structured(prompts.summary_messages(state["standalone"], state.get("sql_to_run") or "", r["columns"],
                                                                        r["rows"], r["truncated"], facts_text(facts),
-                                                                       why=state.get("answer_type") == "why"),
+                                                                       why=state.get("answer_type") == "why",
+                                                                       insights=insights_text(insights)),
                                               ResultSummary, name="explain_results",
                                               on_delta=streamer(state["analysis_id"], "summary", "explain"))
         await _usage(state["analysis_id"], res)
         summary, findings, source = res.output.summary, res.output.key_findings, "model"
-        if not summary_is_grounded(" ".join([summary, *findings]), r["rows"], facts):
-            summary, findings, source = fallback_summary(state["standalone"], facts, r["columns"], r["types"], r["rows"]), [], "computed"
+        extra = allowed_numbers(insights)
+        if not summary_is_grounded(" ".join([summary, *findings]), r["rows"], facts, extra):
+            summary, findings, source = (fallback_summary(state["standalone"], facts, r["columns"], r["types"], r["rows"], insights),
+                                         [], "computed")
+        for cav in (i for i in insights if i["caveat"]):
+            # an incomplete month must never read as a drop: the caveat is stated even if the model left it out
+            if not PARTIAL_WORDS.search(summary + " ".join(findings)) and cav["text"] not in summary:
+                summary = f"{summary} {cav['text']}"
         tie = r.get("tie")
         if tie and "tie" not in summary.lower():
             summary = (f"{summary} Note: this is a tie: {tie['count']} rows share the top {tie['column']} of {tie['value']}, "
                        "and this is only one of them.")
-        return {"result": {**r, "chart": chart, "summary": summary, "key_findings": findings, "summary_source": source},
-                "outcome": "completed", "_summary": f"Chart: {chart['type']}; summary {source}"}
+        return {"result": {**r, "chart": chart, "summary": summary, "key_findings": findings, "summary_source": source,
+                           "insights": insights},
+                "outcome": "completed", "_summary": f"Chart: {chart['type']}; summary {source}; {len(insights)} insights"}
 
     async def give_up(state: AnalystState) -> dict:
         cand = state.get("candidate")

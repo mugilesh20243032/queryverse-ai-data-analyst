@@ -15,6 +15,13 @@ When a query comes back empty or suspicious, the agent doesn't stop or guess. It
     - **Code** decides that a message leans on the chat when it has references ("these", "them", "her", "did it"), "by whom", "I mean…", "and for…", or "the customer" in a short question. The model decides only when a message could stand alone.
     - The chat shows *understood as "…" · uses the answer to turn N*.
   - A chart change ("show it as a pie chart") redraws the previous result with **no new query**.
+- **Computed insights:** after every answer, code (not the model) works out what the result means: a leader's share of the whole and its lead over the runner-up, the top 3's share, what the top N make up of **all** rows (a second read-only query fetches the total without the LIMIT), the change over complete periods, peak and low, the biggest move, amount per order/customer, correlation ("a pattern, not a cause"), and labels missing from a breakdown.
+  - **Incomplete periods are flagged:** the data ends on 2011-12-09, so December 2011 is shown as 9 days, not as a drop. The caveat is added to the answer if the model leaves it out.
+  - Each insight carries **how it was calculated** (hover in the UI). The model only rephrases them; any number in its summary that isn't in the rows, the facts or an insight is rejected.
+- **Deep analysis** (tick *Deep analysis*, or ask "analyse…", "deep dive…", "what drives…"): the model plans 3–5 angles (validated against the schema; unsafe or duplicate angles dropped, the dataset's example questions as a fallback). Each angle is a full agent run with its own query, checks and insights. A report follows:
+  - every finding names the angle it rests on and is **checked against that angle's rows**; a finding with the right numbers but the wrong angle is re-cited, one with numbers no angle has is dropped (the count is shown);
+  - an angle with no result, or one proven empty, is listed under the caveats, never used as a finding;
+  - the report exports as Markdown with each angle's SQL.
 - **Agentic investigation** (LangGraph `plan ⇄ act`): at each step the model returns `{thought, action}`. The thought streams to the UI token by token while it's generated.
   - **Actions:** `run_query`, `find_value`, `distinct_values`, `column_profile`, `describe_table`, `sample_rows`, `accept_result`, `clarify`, `not_in_data`.
   - All inspection tools are read-only and built in code. Identifiers are whitelisted against the live catalog, and values are always bind parameters.
@@ -250,9 +257,9 @@ curl -s -H "X-API-Key: dev-only-change-me" -H 'content-type: application/json' l
 ## Tests
 | Layer | Count | Command |
 |---|---|---|
-| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties, CTE column hint, unresolved references, repeated rows, fallback summary, alias and name repair, refused early not-in-data), question types (why, vague, reason not recorded, ranking without its measure, invented counts in summaries), chart profiler and every chart rule, chart agent limited to valid charts, out-of-budget results, GROUP BY repair, auth, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints (real Postgres, scripted model) | 275 | `docker compose run --rm --no-deps analyst-api pytest -q` |
-| Frontend (Vitest + RTL): answer view, proven-absent card, chart switcher and chart reasons, chart-agent badge, world map with unmatched places, box plot, pareto/box/country-name helpers, answer labels, why notice, suggestion chips, live trace, event folding, pivot/histogram/CSV, login, pipeline-from-events, schema model and inferred relationships, data grid, command palette, follow-up note and not-in-data card | 38 | `cd frontend && npm test` |
-| End-to-end (Playwright, real stack + model): landing, login, overview + schema explorer, Query Studio, chat follow-up with memory, proven no-data, reason not recorded (label + suggestion chip), blocked request, history/monitor/analytics/databases/sign-out, data browser, Chinook workspace, CSV upload | 12 journeys | `docker compose --profile e2e run --rm e2e` |
+| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties, CTE column hint, unresolved references, repeated rows, fallback summary, alias and name repair, refused early not-in-data), question types (why, vague, reason not recorded, ranking without its measure, invented counts in summaries), chart profiler and every chart rule, chart agent limited to valid charts, out-of-budget results, GROUP BY repair, computed insights (shares against the uncut total, averages never summed, incomplete periods, month numbers, ratio direction, correlation, missing labels, insight numbers allowed in summaries), deep analysis (trigger words, angle validation, findings kept only when their angle supports them, re-citation, failed and proven-empty angles), auth, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints (real Postgres, scripted model) | 300 | `docker compose run --rm --no-deps analyst-api pytest -q` |
+| Frontend (Vitest + RTL): answer view, proven-absent card, chart switcher and chart reasons, chart-agent badge, world map with unmatched places, box plot, pareto/box/country-name helpers, answer labels, why notice, suggestion chips, live trace, event folding, pivot/histogram/CSV, login, pipeline-from-events, schema model and inferred relationships, data grid, command palette, follow-up note and not-in-data card, computed insights with how each was calculated, analysis report (angle links, caveats, dropped findings, Markdown export), live per-angle progress | 46 | `cd frontend && npm test` |
+| End-to-end (Playwright, real stack + model): landing, login, overview + schema explorer, Query Studio, chat follow-up with memory, proven no-data, reason not recorded (label + suggestion chip), blocked request, history/monitor/analytics/databases/sign-out, data browser, Chinook workspace, CSV upload, deep analysis | 13 journeys | `docker compose --profile e2e run --rm e2e` |
 
 Key tests:
 - **Deep search:**
@@ -413,7 +420,39 @@ Run: 2026-12-09 · `python evals/run_chart_eval.py --label <name>`. `evals/chart
 - **Between the agent run and the final one**, two rule gaps the eval showed were fixed: a total with its share column (`total_revenue, share_of_total`) counted as two measures, so no donut was offered; and `order_year` was read as a measure instead of a calendar column.
 - **Still wrong (6):** most are the query's shape, not the chart. "How concentrated is revenue?" and "distribution of track lengths" were aggregated to a single row, so no pareto or histogram was possible. Track length per genre came back as one average per genre, not raw values for a box plot. Two "price vs length" / "value vs date" questions returned 500 raw rows, which get a table (the scatter rule stops at 200 rows). "Revenue trend for the top 3 countries" came back without the month.
 
+### Insights and deep analysis
+Run: 2026-12-10 · same model and hardware · `python evals/run_insight_eval.py --file insights.jsonl|analyses.jsonl --label <name> [--mode analysis]`.
+
+`evals/insights.jsonl` has 17 questions on the three datasets, each with the insights an analyst would point out (a share, a lead, an incomplete month, revenue per order…), their values checked against gold SQL. `evals/analyses.jsonl` has 8 open questions ("Analyse our sales performance in 2011", "Why did revenue drop in December 2011?", "What drives revenue across countries?") with 3–4 expected findings each. A finding counts when its value (±1%) or its pattern appears in the answer. Every number in an answer is also traced: to the rows, to a total/share/change/ratio derived from them, or to an insight computed in code; anything else is *untraceable*.
+
+| Single questions (17) | Before | After |
+|---|---|---|
+| Expected insights found | 20.0% | **90.0%** |
+| Questions with every insight | 11.8% | **88.2%** |
+| Derived numbers per answer (shares, changes, ratios) | 1.94 | **6.71** |
+| Untraceable numbers | 0% | 0% |
+| Causal claims | 0% | 0% |
+| Median latency | 7.2 s | 14.3 s* |
+
+| Open questions (8) | Before (one query) | After (deep analysis) |
+|---|---|---|
+| Expected findings found | 28.0% | **64.0%** |
+| Questions with every finding | 0% | 12.5% |
+| Derived numbers per answer | 1.12 | **6.5** |
+| Untraceable numbers | 0% | 0% |
+| Median latency | 9.3 s | 73 s |
+
+\* An earlier run of the same code measured 7.1 s; this run followed a rebuild with the model reloading. A deep analysis runs 2–5 agent runs plus a report, so a minute or more is expected on a 4 GB GPU.
+
+- **What changed:** before, "Revenue by month" listed months and said December fell; now it says December 2011 holds 9 days and isn't comparable. "Top 10 products" now says they make up 9.4% of all revenue, from a second query for the uncut total.
+- **Still wrong:** the misses are the model's queries, not the insight code. I16 counted order *lines* as orders, so its revenue per order (698) is right for the rows but not for orders. In A4 the angles ranked single tracks and gave a wrong artist total instead of genres. A3 never counted customers.
+- **The one causal flag** (A2, "revenue dropped in December 2011 due to an incomplete period") is the right explanation: the eval's word rule can't tell it from an invented cause.
+- **Bugs the run found, now fixed and tested:** a proven-empty angle ("2011 is outside 1996–1998") became the report's headline; the angle planner copied a 2011 example year into the Northwind dataset; "the total total revenue".
+- **Regressions:** question types 95.0% (unchanged), charts 80.0% (unchanged). Chat memory measured 85.0% vs 91.7%: the four turns that flipped were SQL errors by the model (e.g. `artist_id = album_id`); re-running those conversations, 2 of 3 passed and C6.1 repeated the wrong join. Nothing in this change touches SQL generation; a check for joins on mismatched keys is the open fix.
+
 ## Limitations
+- Insights describe the rows the query returned. When the model's query is wrong (a wrong join, lines counted as orders), the insights are faithfully computed on the wrong rows.
+- Deep analysis needs 3–5 model runs; on the 3B model and a 4 GB GPU it takes about a minute, and angles are planned by the model, so an open question may miss an obvious angle.
 - "Why" answers show measurable factors, never causes: the data records what happened. Reasons (cancellations, returns, late shipments) are only reported as missing when no column holds one; a dataset that does record reasons gets a normal query.
 - Question types are decided by word rules. A question phrased in an unexpected way falls through to the agent as a normal question.
 - The world map covers countries only (Natural Earth 110m); cities and regions fall back to bars.

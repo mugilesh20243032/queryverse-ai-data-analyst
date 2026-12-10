@@ -6,6 +6,7 @@ import type { Analysis, Cell } from "../types/api";
 import { ChartView } from "./Chart";
 import { DiagnosisView } from "./AgentTrace";
 import { NoticeBanner, SuggestionChips, VerdictBadge, verdictOf } from "./Verdict";
+import { AnalysisReport, InsightList } from "./Report";
 
 const human = (c: string) => c.replaceAll("_", " ");
 
@@ -109,6 +110,17 @@ export function Results({ a, streamingSummary }: { a: Analysis; streamingSummary
   }
   const absent = a.investigation?.verdict === "confirmed_absent";
   const warnings = a.checks.filter((c) => c.severity === "warning");
+  if (a.mode === "analysis" && a.report) {
+    return (
+      <div className="space-y-4">
+        <Card title="Analysis" actions={<div className="flex items-center gap-3"><VerdictBadge a={a} /><FeedbackBar a={a} /></div>}>
+          <div className="mb-3 empty:hidden"><NoticeBanner a={a} /></div>
+          <AnalysisReport a={a} />
+          <div className="mt-4"><SuggestionChips a={a} /></div>
+        </Card>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       {a.summary && (
@@ -116,6 +128,7 @@ export function Results({ a, streamingSummary }: { a: Analysis; streamingSummary
           <div className="mb-2 empty:hidden"><NoticeBanner a={a} /></div>
           <p className="text-[15px] leading-7">{a.summary}</p>
           {!!a.key_findings.length && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">{a.key_findings.map((k, i) => <li key={i}>{k}</li>)}</ul>}
+          <div className="mt-3 empty:hidden"><InsightList items={a.insights} /></div>
           <p className="mt-3 text-xs text-faint">{a.kind === "revisualize" ? "Re-drawn from the previous answer's data; no new query was run."
             : absent ? "The agent checked each filter against the data before concluding; the evidence is below."
             : a.summary_source === "computed" ? "The model's summary contained a number not in the data, so this summary was computed directly from the result."

@@ -87,7 +87,7 @@ async def me(p: auth.Principal = Depends(auth.require_admin)):
 # ---------------------------------------------------------------- single questions (also used by the evaluation platform)
 @router.post("/questions", status_code=202)
 async def ask(body: QuestionIn, request: Request):
-    return {"id": await _ws(request, body.dataset).runner.start(body.question)}
+    return {"id": await _ws(request, body.dataset).runner.start(body.question, mode=body.mode)}
 
 
 @router.get("/questions/{aid}", response_model=AnalysisOut)
@@ -311,7 +311,7 @@ async def send_message(cid: str, body: QuestionIn, request: Request, s: AsyncSes
     if running:
         raise AppError("conflict", "The previous answer in this chat is still running", 409)
     await s.commit()      # release the read before the runner opens its own transaction
-    return {"id": await ws.runner.start(body.question, conversation_id=cid)}
+    return {"id": await ws.runner.start(body.question, conversation_id=cid, mode=body.mode)}
 
 
 # ---------------------------------------------------------------- uploaded datasets (admin)

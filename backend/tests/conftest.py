@@ -78,6 +78,9 @@ class Script:
         self.follow_up: dict = {"thought": "It refines the previous question.", "is_follow_up": True, "standalone_question": ""}
         self.prompts: list[str] = []
         self.chart_pick: dict = {"thought": "Keep it.", "chart": "table", "reason": ""}
+        self.summary: dict = {"summary": "Germany and France lead.", "key_findings": ["finding"]}
+        self.plan: dict = {"thought": "", "angles": []}
+        self.report: dict = {"headline": "", "findings": []}
 
     def __call__(self, messages, schema):
         self.calls.append(schema.__name__)
@@ -86,11 +89,15 @@ class Script:
         q = re.search(r"<untrusted_question>\n(.*?)\n</untrusted_question>", text, re.S)
         question = (q.group(1) if q else "").lower()
         if schema.__name__ == "ResultSummary":
-            return {"summary": "Germany and France lead.", "key_findings": ["finding"]}
+            return self.summary
         if schema.__name__ == "FollowUp":
             return self.follow_up
         if schema.__name__ == "ChartPick":
             return self.chart_pick
+        if schema.__name__ == "AnalysisPlan":
+            return self.plan
+        if schema.__name__ == "AnalysisReport":
+            return self.report
         if self.queue:
             return self.queue.pop(0)
         if "poem" in question:

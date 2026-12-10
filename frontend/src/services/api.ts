@@ -64,5 +64,6 @@ export const api = {
   createConversation: (title?: string, dataset?: string) => call(http.post<Conversation>("/conversations", { ...(title ? { title } : {}), ...(dataset ? { dataset } : {}) })),
   renameConversation: (id: string, title: string) => call(http.patch<Conversation>(`/conversations/${id}`, { title })),
   deleteConversation: (id: string) => call(http.del<void>(`/conversations/${id}`)),
-  send: (cid: string, question: string) => call(http.post<{ id: string }>(`/conversations/${cid}/messages`, { question })),
+  send: (cid: string, question: string, mode?: "question" | "analysis") =>
+    call(http.post<{ id: string }>(`/conversations/${cid}/messages`, { question, ...(mode ? { mode } : {}) })),
 };

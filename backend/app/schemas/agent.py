@@ -38,3 +38,26 @@ class ChartPick(BaseModel):
 class ResultSummary(BaseModel):
     summary: str = Field(max_length=600)
     key_findings: list[str] = Field(default_factory=list, max_length=4)
+
+
+class Angle(BaseModel):
+    question: str = Field(max_length=240)
+    purpose: str = Field(default="", max_length=160)
+
+
+class AnalysisPlan(BaseModel):
+    """Deep analysis: the angles (sub-questions) that together answer an open question."""
+    thought: str = Field(default="", max_length=500)
+    angles: list[Angle] = Field(default_factory=list, max_length=8)
+
+
+class Finding(BaseModel):
+    text: str = Field(max_length=400)
+    angle: int = Field(default=0, ge=0, le=10)        # which angle (1-based) the finding rests on
+
+
+class AnalysisReport(BaseModel):
+    headline: str = Field(max_length=500)
+    findings: list[Finding] = Field(default_factory=list, max_length=8)
+    caveats: list[str] = Field(default_factory=list, max_length=4)
+    next_questions: list[str] = Field(default_factory=list, max_length=4)

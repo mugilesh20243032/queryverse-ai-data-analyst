@@ -5,6 +5,7 @@ import asyncio
 import re
 import time
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -12,11 +13,15 @@ from sqlalchemy import func, select, update
 
 from ..db.models import Analysis, Conversation
 from ..db.session import session_scope
+from ..schemas.agent import AnalysisPlan, AnalysisReport
 from ..services import events
 from ..services.memory import MEMORY_TURNS, REMEMBERED, turn_memory
+from ..services.question_type import WHY, WHY_NOTE
 from ..shared.logging import get_logger
 from ..shared.tracing import flush, graph_callbacks, run_span
-from .graph import Deps, build_graph, safe_error
+from . import prompts
+from .analysis import build_report, choose_angles, wants_analysis
+from .graph import Deps, _usage, build_graph, safe_error
 
 log = get_logger("runner")
 
@@ -30,9 +35,15 @@ class AnalysisRunner:
     def __init__(self, deps: Deps, dataset: str = "retail"):
         self.deps, self.dataset = deps, dataset
         self.graph = build_graph(deps).compile()
+        # one angle of a deep analysis: the same agent with smaller budgets (5 angles must fit in one analysis)
+        self.angle_graph = build_graph(replace(deps, max_steps=6, max_queries=3, time_budget_s=min(75.0, deps.time_budget_s),
+                                               chart_agent=False)).compile()
+        self.analysis_budget_s = 300.0
         self._tasks: set[asyncio.Task] = set()
 
-    async def start(self, question: str, conversation_id: str | None = None) -> str:
+    async def start(self, question: str, conversation_id: str | None = None, mode: str | None = None) -> str:
+        """mode: "analysis" (deep analysis), "question" (one query), or None: decided from the question's wording."""
+        analysis = mode == "analysis" or (mode is None and wants_analysis(question))
         aid = str(uuid.uuid4())
         context: list[dict[str, Any]] = []
         async with session_scope() as s:
@@ -48,8 +59,10 @@ class AnalysisRunner:
                     if turn == 1 and conv.title in ("", "New chat"):
                         conv.title = question[:80]
                     conv.updated_at = func.now()
-            s.add(Analysis(id=aid, question=question, status="queued", conversation_id=conversation_id, turn=turn, dataset=self.dataset))
-        t = asyncio.create_task(self._drive(aid, question, context), name=f"analysis-{aid}")
+            s.add(Analysis(id=aid, question=question, status="queued", conversation_id=conversation_id, turn=turn, dataset=self.dataset,
+                           mode="analysis" if analysis else "question"))
+        work = self._drive_analysis(aid, question, context) if analysis else self._drive(aid, question, context)
+        t = asyncio.create_task(work, name=f"analysis-{aid}")
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
         return aid
@@ -107,6 +120,7 @@ class AnalysisRunner:
                 a.answer_type = None
             a.notice = final.get("notice") if outcome == "completed" else None
             a.suggestions = list(final.get("suggestions") or [])
+            a.insights = list(r.get("insights") or []) if outcome == "completed" else []
             if outcome == "completed":
                 a.sql, a.columns, a.column_types, a.rows = final.get("sql_to_run"), r["columns"], r["types"], r["rows"]
                 a.row_count, a.truncated, a.query_ms = r.get("row_count", len(r["rows"])), r.get("truncated", False), r.get("duration_ms")
@@ -125,3 +139,124 @@ class AnalysisRunner:
                 a.error_code = (code or final.get("error_code") or (last.get("rule") if outcome == "rejected_unsafe" else None)
                                 or ("budget_exhausted" if final.get("error") else outcome))
             await events.add(s, aid, "status", None, outcome, error=a.error)
+
+    # ---------------------------------------------------------------- deep analysis
+    async def _drive_analysis(self, aid: str, question: str, context: list[dict[str, Any]]) -> None:
+        """Plan angles -> run each angle through the agent (own budgets) -> report checked against each angle's evidence."""
+        t0 = time.perf_counter()
+        d = self.deps
+        why = bool(WHY.search(question))
+        sections: list[dict[str, Any]] = []
+        all_steps: list[dict[str, Any]] = []
+        attempts: list[dict[str, Any]] = []
+        error: str | None = None
+        with run_span("analyst_analysis", input={"question": question}, metadata={"analysis_id": aid}) as (trace_id, _):
+            config: RunnableConfig = {"callbacks": graph_callbacks(), "run_name": "analysis_angle", "metadata": {"analysis_id": aid},
+                                      "recursion_limit": 4 * d.max_steps + 20}
+            try:
+                async with session_scope() as s:
+                    a = await s.get(Analysis, aid)
+                    if a:
+                        a.status, a.stage = "running", "plan_analysis"
+                    await events.add(s, aid, "node", "plan_analysis", "running")
+                earlier = next((c.get("question") or "" for c in reversed(context)), "")
+                planned: list[dict[str, str]] = []
+                thought = ""
+                try:
+                    res = await d.llm.complete_structured(
+                        prompts.analysis_plan_messages(question, d.catalog.describe(), d.data_facts, d.examples, earlier),
+                        AnalysisPlan, name="plan_analysis")
+                    await _usage(aid, res)
+                    planned = [x.model_dump() for x in res.output.angles]
+                    thought = res.output.thought
+                except Exception as e:   # noqa: BLE001 - a failed plan falls back to the dataset's example questions
+                    log.warning("analysis_plan_failed", analysis_id=aid, error_type=type(e).__name__)
+                angles, by_model = choose_angles(planned, question, d.examples)
+                async with session_scope() as s:
+                    await events.add(s, aid, "node", "plan_analysis", "completed", text=thought,
+                                     summary=f"{len(angles)} angles ({'planned by the model' if by_model else 'from example questions'})",
+                                     angles=[x["question"] for x in angles])
+                for i, angle in enumerate(angles, 1):
+                    if time.perf_counter() - t0 > self.analysis_budget_s:
+                        sections.append({**angle, "status": "skipped", "error": "The analysis time budget ran out before this angle."})
+                        continue
+                    async with session_scope() as s:
+                        a = await s.get(Analysis, aid)
+                        if a:
+                            a.stage = f"angle {i}/{len(angles)}"
+                        await events.add(s, aid, "node", "angle", "running", angle=i, of=len(angles), text=angle["question"])
+                    try:
+                        final = await self.angle_graph.ainvoke({"analysis_id": aid, "question": angle["question"], "context": []}, config)
+                    except Exception as e:   # noqa: BLE001 - one failed angle doesn't sink the analysis
+                        final = {"outcome": "failed", "error": safe_error(e)}
+                    sec = self._section(angle, final)
+                    sections.append(sec)
+                    for st in final.get("steps") or []:
+                        all_steps.append({**st, "n": len(all_steps) + 1, "angle": i})
+                    attempts += [{**x, "stage": f"angle {i}: {x.get('stage', '')}"} for x in final.get("attempts") or []]
+                    async with session_scope() as s:
+                        await events.add(s, aid, "node", "angle", sec["status"], angle=i, of=len(angles), text=angle["question"],
+                                         summary=(sec.get("summary") or sec.get("error") or "")[:300])
+                draft: dict[str, Any] | None = None
+                if any(x["status"] == "completed" for x in sections):
+                    async with session_scope() as s:
+                        a = await s.get(Analysis, aid)
+                        if a:
+                            a.stage = "write_report"
+                        await events.add(s, aid, "node", "write_report", "running")
+                    try:
+                        rep = await d.llm.complete_structured(prompts.report_messages(question, sections, why), AnalysisReport,
+                                                              name="write_report")
+                        await _usage(aid, rep)
+                        draft = rep.output.model_dump()
+                    except Exception as e:   # noqa: BLE001 - the report is then built from the computed insights
+                        log.warning("analysis_report_failed", analysis_id=aid, error_type=type(e).__name__)
+                report = build_report(draft, sections)
+            except Exception as e:   # noqa: BLE001
+                log.warning("analysis_failed", analysis_id=aid, error_type=type(e).__name__)
+                report, error = None, safe_error(e)
+            finally:
+                flush()
+        done = [x for x in sections if x["status"] == "completed"]
+        async with session_scope() as s:
+            a = await s.get(Analysis, aid)
+            if a is None:
+                return
+            a.stage, a.trace_id, a.mode = None, trace_id, "analysis"
+            a.total_ms = int((time.perf_counter() - t0) * 1000)
+            a.sections, a.steps, a.attempts = sections, all_steps, attempts
+            a.tables_used = sorted({t for x in done for t in x.get("tables_used") or []})
+            if report is not None and done:
+                first = done[0]
+                a.status, a.answer_type, a.report = "completed", "analysis", report
+                a.summary, a.key_findings, a.summary_source = report["headline"], [f["text"] for f in report["findings"]], report["headline_source"]
+                a.sql, a.columns, a.column_types, a.rows = first["sql"], first["columns"], first["types"], first["rows"]
+                a.row_count, a.truncated, a.chart = first["row_count"], first.get("truncated", False), first["chart"]
+                a.insights, a.suggestions = [], report["next_questions"]
+                a.notice = WHY_NOTE if why else None
+                a.explanation = f"Answered from {len(done)} of {len(sections)} angles, each a separate validated read-only query."
+            else:
+                a.status, a.error_code = "failed", "analysis_failed"
+                a.error = error or "None of the angles of this analysis returned a confirmed result."
+            await events.add(s, aid, "status", None, a.status, error=a.error)
+
+    def _section(self, angle: dict[str, str], final: dict[str, Any]) -> dict[str, Any]:
+        outcome = final.get("outcome") or "failed"
+        r = final.get("result") or {}
+        sec: dict[str, Any] = {**angle, "status": outcome, "sql": final.get("sql_to_run")}
+        if outcome == "completed" and r and not r.get("rows"):     # proven empty: evidence of absence, not a finding
+            sec.update(status="no_data", error=r.get("summary") or "No matching data.")
+        elif outcome == "completed" and r:
+            sec.update(columns=r["columns"], types=r["types"], rows=r["rows"][:50], row_count=r.get("row_count", len(r["rows"])),
+                       truncated=r.get("truncated", False), chart=r.get("chart"), summary=r.get("summary"),
+                       key_findings=r.get("key_findings") or [], insights=r.get("insights") or [],
+                       checks=[c for c in final.get("checks") or [] if c.get("severity") == "warning"],
+                       tables_used=sorted({t.lower() for t in re.findall(rf"\b{re.escape(self.deps.catalog.schema)}\.(\w+)",
+                                                                         final.get("sql_to_run") or "")
+                                           if t.lower() in self.deps.catalog.tables}))
+        else:
+            sec["error"] = ((final.get("draft") or {}).get("clarification") or final.get("error")
+                            or MESSAGES.get(outcome, "No confirmed result."))
+            if outcome == "completed":
+                sec["status"] = "failed"
+        return sec

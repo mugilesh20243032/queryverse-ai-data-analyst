@@ -28,15 +28,21 @@ def is_identifier(name: str) -> bool:
     return n in ("id", "no", "key", "code") or n.endswith(("_id", "_no", "_key", "_code", "_ref")) or n.startswith("id_")
 
 
+def _calendar(columns: list[str], types: list[str], rows: list[list[Any]]) -> set[int]:
+    from .charts import profile  # local: charts is the profiler, imported lazily to keep this module light
+    return {c.i for c in profile(columns, types, rows) if c.role == "calendar"} if rows else set()
+
+
 def compute_facts(columns: list[str], types: list[str], rows: list[list[Any]]) -> dict[str, Any]:
     """Deterministic facts about the first numeric column, labelled by the first non-numeric column (if any)."""
     facts: dict[str, Any] = {"row_count": len(rows)}
-    # identifiers (flight_id, invoice_no, ...) are numbers but not measures: their max or sum means nothing
-    num = [i for i, t in enumerate(types) if t in NUMERIC and not is_identifier(columns[i])]
+    # identifiers (flight_id, invoice_no, ...) are numbers but not measures: their max or sum means nothing; nor is a
+    # year or month-number column ("Highest year: 2,011", "Sum of year: 4,021" was seen live)
+    num = [i for i, t in enumerate(types) if t in NUMERIC and not is_identifier(columns[i]) and i not in _calendar(columns, types, rows)]
     if not rows or not num:
         return facts
     vi = num[0]
-    li = next((i for i, t in enumerate(types) if t not in NUMERIC), None)
+    li = next((i for i, t in enumerate(types) if t not in NUMERIC or i in _calendar(columns, types, rows)), None)
     vals = [(r[li] if li is not None else None, r[vi]) for r in rows if isinstance(r[vi], (int, float))]
     if not vals:
         return facts
@@ -50,15 +56,19 @@ def compute_facts(columns: list[str], types: list[str], rows: list[list[Any]]) -
     return facts
 
 
+def _fmt_label(v: Any) -> str:
+    return str(v) if isinstance(v, int) and not isinstance(v, bool) else _fmt(v)     # a year or id label: 2011, not 2,011
+
+
 def facts_text(f: dict[str, Any]) -> str:
     if "measure" not in f:
         return f"{f['row_count']} row(s) returned."
     m = f["measure"]
     parts = [f"{f['row_count']} row(s)."]
     if f["row_count"] == 1:
-        parts.append(f"{m} = {_fmt(f['max']['value'])}" + (f" ({_fmt(f['max']['label'])})" if f["max"]["label"] is not None else "") + ".")
+        parts.append(f"{m} = {_fmt(f['max']['value'])}" + (f" ({_fmt_label(f['max']['label'])})" if f["max"]["label"] is not None else "") + ".")
     else:
-        lab = lambda x: f" ({_fmt(x['label'])})" if x["label"] is not None else ""  # noqa: E731
+        lab = lambda x: f" ({_fmt_label(x['label'])})" if x["label"] is not None else ""  # noqa: E731
         parts.append(f"Highest {m}: {_fmt(f['max']['value'])}{lab(f['max'])}. Lowest {m}: {_fmt(f['min']['value'])}{lab(f['min'])}.")
         parts.append(f"Sum of {m} across rows: {_fmt(f['total'])}.")
     return " ".join(parts)
@@ -74,7 +84,7 @@ def _numbers(text: str) -> list[float]:
     return out
 
 
-def _allowed(rows: list[list[Any]], facts: dict[str, Any]) -> set[float]:
+def _allowed(rows: list[list[Any]], facts: dict[str, Any], extra: Any = ()) -> set[float]:
     vals: set[float] = set()
 
     def add(v: Any) -> None:
@@ -92,20 +102,22 @@ def _allowed(rows: list[list[Any]], facts: dict[str, Any]) -> set[float]:
     for k in ("total", "row_count"):
         if k in facts:
             add(facts[k])
+    for v in extra:          # numbers computed by the insight engine (shares, changes, ratios)
+        add(v)
     return vals
 
 
 _COUNTED = re.compile(r"(?<![\w.])(\d+(?:,\d{3})*)\s+(times|cancellations?|orders?|purchases?|sales|units|returns?|invoices?)\b", re.I)
 
 
-def summary_is_grounded(summary: str, rows: list[list[Any]], facts: dict[str, Any]) -> bool:
+def summary_is_grounded(summary: str, rows: list[list[Any]], facts: dict[str, Any], extra: Any = ()) -> bool:
     # "cancelled 10 times each" when the result had 10 rows and no counts: a count must come from the rows themselves,
     # never from the row count or the small-number allowance
-    in_rows = _allowed(rows, {})
+    in_rows = _allowed(rows, {}, extra)
     for m in _COUNTED.finditer(summary):
         if float(m.group(1).replace(",", "")) not in in_rows:
             return False
-    allowed = _allowed(rows, facts)
+    allowed = _allowed(rows, facts, extra)
     for n in _numbers(summary):
         if n in (0, 1, 2, 3, 4, 5, 10) and float(n).is_integer():   # small counting words ("top 5", "1 row") are fine
             continue
@@ -115,8 +127,16 @@ def summary_is_grounded(summary: str, rows: list[list[Any]], facts: dict[str, An
 
 
 def fallback_summary(question: str, facts: dict[str, Any], columns: list[str] | None = None, types: list[str] | None = None,
-                     rows: list[list[Any]] | None = None) -> str:
-    """A plain sentence built only from the result: the values themselves for a short answer, otherwise the computed facts."""
+                     rows: list[list[Any]] | None = None, insights: list[dict[str, Any]] | None = None) -> str:
+    """A plain sentence built only from the result: the values themselves for a short answer, otherwise the computed facts,
+    then the top computed insights (they are correct by construction)."""
+    base = _fallback(question, facts, columns, types, rows)
+    extra = [i["text"] for i in (insights or [])[:2]]
+    return " ".join([base, *extra])
+
+
+def _fallback(question: str, facts: dict[str, Any], columns: list[str] | None, types: list[str] | None,
+              rows: list[list[Any]] | None) -> str:
     if not rows or not columns:
         return f"Result for: {question.rstrip('?')}. {facts_text(facts)}"
     types = types or [""] * len(columns)
@@ -124,7 +144,12 @@ def fallback_summary(question: str, facts: dict[str, Any], columns: list[str] | 
         if len(columns) == 1:
             return f"{_fmt(rows[0][0])}."
         return "; ".join(f"{c.replace('_', ' ')}: {_fmt(v)}" for c, v in zip(columns, rows[0], strict=False)) + "."
-    label = next((i for i, (c, t) in enumerate(zip(columns, types, strict=False)) if t not in NUMERIC and not is_identifier(c)), 0)
+    cal = _calendar(columns, types, rows)
+    label = next((i for i, (c, t) in enumerate(zip(columns, types, strict=False)) if (t not in NUMERIC or i in cal) and not is_identifier(c)), 0)
+    if label in cal:
+        shown = [str(r[label]) for r in rows[:8]]
+        head = f"{', '.join(shown)}{' …' if len(rows) > 8 else ''} ({len(rows)} rows)."
+        return f"{head} {facts_text(facts)}" if "measure" in facts else head
     shown = [_fmt(r[label]) for r in rows[:8]]
     head = f"{', '.join(shown)}{' …' if len(rows) > 8 else ''} ({len(rows)} rows)."
     return f"{head} {facts_text(facts)}" if "measure" in facts else head

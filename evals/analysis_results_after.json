@@ -1,0 +1,199 @@
+{
+ "meta": {
+  "date": "2026-12-10 13:27 UTC",
+  "label": "after",
+  "file": "analyses.jsonl",
+  "mode": "analysis",
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "cases": 8,
+  "completed": 8,
+  "insight_recall": 64.0,
+  "cases_all_insights": 12.5,
+  "untraceable_rate": 0.0,
+  "derived_per_answer": 6.5,
+  "causal_claims": 12.5,
+  "median_latency_s": 72.95
+ },
+ "rows": [
+  {
+   "id": "A1",
+   "dataset": "retail",
+   "q": "Analyse our sales performance in 2011",
+   "status": "completed",
+   "hits": [
+    true,
+    true,
+    false,
+    true
+   ],
+   "expect": [
+    "November is the peak month",
+    "December 2011 is partial",
+    "UK share of revenue (%)",
+    "total 2011 revenue"
+   ],
+   "untraceable": [],
+   "derived": 2,
+   "causal": false,
+   "sections": 5,
+   "latency_s": 101.7,
+   "text": "Sales Performance in 2011\nMonthly revenue trend in 2011 showed a significant increase from January to November, with December being incomplete.\nThe top 10 products by revenue accounted for 9.4% of all revenue, with 22423 leading with 174,485.\nTotal revenue for the United Kingdom was 8,748,247 GBP.\nNetherlands accounted for 26.2% of the total revenue, leading with 283,889 GBP.\nTotal customer spend in 2011 was 9,494,110 GBP.\n9,494,110.51.\nSales Performance in 2011\nMonthly revenue trend in 2011 showed a significant increase from January to November, with December being incomplete.\nThe top 10 products by revenue accounted for 9.4% of all revenue, with 22423 leading with 174,485.\nTotal revenue for the United Kingdom was 8,748,247 GBP.\nNetherlands accounted for 26.2% of the total revenue, leading with 283,889 GBP.\nTotal customer spend in 2011 was 9,494,110 GBP.\n9,494,110.51.\nDecember 2011 is incomplete: the data ends on 2011-12-09 (9 days of the month), so its revenue gbp (615,502) isn't comparable with a full month."
+  },
+  {
+   "id": "A2",
+   "dataset": "retail",
+   "q": "Why did revenue drop in December 2011?",
+   "status": "completed",
+   "hits": [
+    true,
+    true,
+    false
+   ],
+   "expect": [
+    "December 2011 is partial (data ends on 9 December)",
+    "December 2011 revenue",
+    "November 2011 revenue"
+   ],
+   "untraceable": [],
+   "derived": 8,
+   "causal": true,
+   "sections": 3,
+   "latency_s": 59.4,
+   "text": "Revenue dropped in December 2011 due to an incomplete period, with the United Kingdom accounting for 89.9% of the total revenue.\nDecember 2011 is incomplete, with only 9 days of the month available, resulting in an incomplete period.\nThe United Kingdom accounts for 89.9% of the total revenue gbp, leading with 8,040,751, 2822.5% ahead of Netherlands (275,135).\nPAPER CRAFT , LITTLE BIRDIE accounts for 28.1% of the total revenue gbp.\nRevenue dropped in December 2011 due to an incomplete period, with the United Kingdom accounting for 89.9% of the total revenue.\nDecember 2011 is incomplete, with only 9 days of the month available, resulting in an incomplete period.\nThe United Kingdom accounts for 89.9% of the total revenue gbp, leading with 8,040,751, 2822.5% ahead of Netherlands (275,135).\nPAPER CRAFT , LITTLE BIRDIE accounts for 28.1% of the total revenue gbp.\nDecember 2011 is incomplete: the data ends on 2011-12-09 (9 days of the month), so its revenue gbp (615,502) isn't comparable with a full month."
+  },
+  {
+   "id": "A3",
+   "dataset": "retail",
+   "q": "Give me a deep dive into our customers",
+   "status": "completed",
+   "hits": [
+    false,
+    true,
+    true
+   ],
+   "expect": [
+    "number of customers",
+    "United Kingdom has the most customers",
+    "top 5 customers' share of revenue (%)"
+   ],
+   "untraceable": [],
+   "derived": 4,
+   "causal": false,
+   "sections": 5,
+   "latency_s": 98.7,
+   "text": "Top 5 customers by total spend: 14646 accounts for 3.2% of all total spend, leading with 279,138. Monthly revenue trend in 2011: December 2011 is incomplete, with a peak in November 2011 and a drop in February 2011. Top 5 countries outside the United Kingdom: Germany accounts for 19.8% of all order count, leading with 8,658. Orders by weekday and hour of day: 12.0 accounts for 15.3% of the order count shown. Breakdown by country: United Kingdom accounts for 91.7% of the total order count, leadi\u2026\nTop 5 customers by total spend: 14646 accounts for 3.2% of all total spend, leading with 279,138.\nMonthly revenue trend in 2011: December 2011 is incomplete, with a peak in November 2011 and a drop in February 2011.\nTop 5 countries outside the United Kingdom: Germany accounts for 19.8% of all order count, leading with 8,658.\nOrders by weekday and hour of day: 12.0 accounts for 15.3% of the order count shown.\nBreakdown by country: United Kingdom accounts for 91.7% of the total order count, leading with 484,035.\nTop 5 customers by total spend: 14646 accounts for 3.2% of all total spend, leading with 279,138. Monthly revenue trend in 2011: December 2011 is incomplete, with a peak in November 2011 and a drop in February 2011. Top 5 countries outside the United Kingdom: Germany accounts for 19.8% of all order count, leading with 8,658. Orders by weekday and hour of day: 12.0 accounts for 15.3% of the order count shown. Breakdown by country: United Kingdom accounts for 91.7% of the total or"
+  },
+  {
+   "id": "A4",
+   "dataset": "chinook",
+   "q": "Analyse which genres and artists drive revenue",
+   "status": "completed",
+   "hits": [
+    false,
+    false,
+    false
+   ],
+   "expect": [
+    "Rock is the top genre",
+    "Rock share of revenue (%)",
+    "Iron Maiden is the top artist"
+   ],
+   "untraceable": [],
+   "derived": 0,
+   "causal": false,
+   "sections": 2,
+   "latency_s": 56.5,
+   "text": "Revenue Analysis\nThe Trooper leads with the highest revenue of 4.95, followed by Pilot and How to Stop an Exploding Man.\nAnt\u00f4nio Carlos Jobim is the top artist with 49.62 in revenue, accounting for 2.1% of the total revenue.\nRevenue Analysis\nThe Trooper leads with the highest revenue of 4.95, followed by Pilot and How to Stop an Exploding Man.\nAnt\u00f4nio Carlos Jobim is the top artist with 49.62 in revenue, accounting for 2.1% of the total revenue."
+  },
+  {
+   "id": "A5",
+   "dataset": "chinook",
+   "q": "How are sales trending over the years and across countries?",
+   "status": "completed",
+   "hits": [
+    true,
+    true,
+    false
+   ],
+   "expect": [
+    "USA is the biggest market",
+    "USA share of revenue (%)",
+    "best year's total"
+   ],
+   "untraceable": [],
+   "derived": 6,
+   "causal": false,
+   "sections": 2,
+   "latency_s": 45.8,
+   "text": "USA accounts for 22.5% of the total sales. USA leads with 523, 72.1% ahead of Canada (304).\nUSA accounts for 22.5% of the total sales.\nUSA leads with 523, 72.1% ahead of Canada (304).\nThe top 3 (USA, Canada, France) account for 43.9% of the total sales.\nTotal sales went from 1.98 in 2021-01-01 to 1.99 in 2025-12-22: +0.5%.\nUSA accounts for 22.5% of the total sales. USA leads with 523, 72.1% ahead of Canada (304).\nUSA accounts for 22.5% of the total sales.\nUSA leads with 523, 72.1% ahead of Canada (304).\nThe top 3 (USA, Canada, France) account for 43.9% of the total sales.\nTotal sales went from 1.98 in 2021-01-01 to 1.99 in 2025-12-22: +0.5%."
+  },
+  {
+   "id": "A6",
+   "dataset": "northwind",
+   "q": "Analyse our product categories",
+   "status": "completed",
+   "hits": [
+    true,
+    true,
+    false
+   ],
+   "expect": [
+    "Beverages is the top category",
+    "top category share of revenue (%)",
+    "C\u00f4te de Blaye is the top product"
+   ],
+   "untraceable": [],
+   "derived": 12,
+   "causal": false,
+   "sections": 4,
+   "latency_s": 86.5,
+   "text": "Top 10 product categories by revenue and quantity sold\nBeverages accounts for 21.2% of the total revenue.\nBeverages accounts for 18.6% of the total quantity sold.\nMeat/Poultry leads with 54.01, 42.2% ahead of Beverages (37.98).\nThe 10 shown make up 24.2% of all total quantity (12,414 of 51,317, across 77 product name values in total).\nTop 10 product categories by revenue and quantity sold\nBeverages accounts for 21.2% of the total revenue.\nBeverages accounts for 18.6% of the total quantity sold.\nMeat/Poultry leads with 54.01, 42.2% ahead of Beverages (37.98).\nThe 10 shown make up 24.2% of all total quantity (12,414 of 51,317, across 77 product name values in total)."
+  },
+  {
+   "id": "A7",
+   "dataset": "northwind",
+   "q": "Compare employee performance",
+   "status": "completed",
+   "hits": [
+    true,
+    true,
+    true
+   ],
+   "expect": [
+    "Margaret Peacock leads",
+    "top employee's share of sales (%)",
+    "top employee's order count"
+   ],
+   "untraceable": [],
+   "derived": 2,
+   "causal": false,
+   "sections": 2,
+   "latency_s": 40.2,
+   "text": "Employee Performance: Margaret Peacock Leads with 156 Orders\nMargaret Peacock has the highest number of orders with 156, accounting for 18.8% of the total order count.\n2,155.\nEmployee Performance: Margaret Peacock Leads with 156 Orders\nMargaret Peacock has the highest number of orders with 156, accounting for 18.8% of the total order count.\n2,155."
+  },
+  {
+   "id": "A8",
+   "dataset": "northwind",
+   "q": "What drives revenue across countries?",
+   "status": "completed",
+   "hits": [
+    true,
+    true,
+    false
+   ],
+   "expect": [
+    "USA (or Germany) leads",
+    "top country's share of revenue (%)",
+    "top country's number of orders"
+   ],
+   "untraceable": [],
+   "derived": 18,
+   "causal": false,
+   "sections": 5,
+   "latency_s": 94.5,
+   "text": "Revenue per country shows USA leads with 19.4% of total revenue, followed by Germany (14.2%).\nUSA accounts for 19.4% of the total revenue.\nUSA leads with 245,585, 6.6% ahead of Germany (230,285).\nThe top 3 (USA, Germany, Austria) account for 47.7% of the total revenue.\nThe 10 shown make up 44.2% of all total sales (558,961 of 1,265,793, across 77 product name values in total).\nBeverages accounts for 21.2% of the total sales.\nMargaret Peacock has the most orders with 156 orders.\nRevenue per country shows USA leads with 19.4% of total revenue, followed by Germany (14.2%).\nUSA accounts for 19.4% of the total revenue.\nUSA leads with 245,585, 6.6% ahead of Germany (230,285).\nThe top 3 (USA, Germany, Austria) account for 47.7% of the total revenue.\nThe 10 shown make up 44.2% of all total sales (558,961 of 1,265,793, across 77 product name values in total).\nBeverages accounts for 21.2% of the total sales.\nMargaret Peacock has the most orders with 156 orders."
+  }
+ ]
+}

@@ -20,6 +20,7 @@ import type { Analysis } from "../types/api";
 import { Btn, Empty, IconBtn, Segmented } from "../ui/kit";
 import { FollowUpNote } from "../components/FollowUpNote";
 import { NoticeBanner, SuggestionChips, VerdictBadge, verdictOf } from "../components/Verdict";
+import { AnalysisProgress, AnalysisReport, InsightList } from "../components/Report";
 
 const SUGGESTED = [
   "Which 10 products generated the most revenue?",
@@ -128,6 +129,7 @@ function Prompt({ cid, busy, onSent, hasTurns, dataset, examples }: {
   const setPrefill = useUi((s) => s.setPrefill);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [deep, setDeep] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -142,7 +144,7 @@ function Prompt({ cid, busy, onSent, hasTurns, dataset, examples }: {
     try {
       let id = cid;
       if (!id) { id = (await api.createConversation(undefined, dataset)).id; navigate(`/app/studio/${id}`); }
-      await api.send(id, q);
+      await api.send(id, q, deep ? "analysis" : undefined);
       setText("");
       await qc.invalidateQueries({ queryKey: ["conversation", id] });
       qc.invalidateQueries({ queryKey: ["conversations"] });
@@ -171,7 +173,11 @@ function Prompt({ cid, busy, onSent, hasTurns, dataset, examples }: {
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
             className="block w-full resize-none bg-transparent px-3.5 pt-3 text-sm leading-relaxed text-ink outline-none placeholder:text-faint" />
           <div className="flex items-center justify-between gap-2 px-2.5 pb-2.5">
-            <span className="text-2xs text-faint">Enter to send · Shift+Enter new line</span>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-2xs text-muted" title="Answer from several angles (3-5 queries) with a report. Takes about a minute. Questions like 'analyse…' or 'deep dive…' turn this on by themselves.">
+              <input type="checkbox" className="accent-[#398BFF]" checked={deep} onChange={(e) => setDeep(e.target.checked)} />
+              Deep analysis
+            </label>
+            <span className="hidden text-2xs text-faint sm:inline">Enter to send · Shift+Enter new line</span>
             <Btn type="submit" variant="primary" size="sm" loading={sending} disabled={busy || text.trim().length < 3} icon={<Send className="h-3.5 w-3.5" />}>Send</Btn>
           </div>
         </div>
@@ -252,7 +258,22 @@ function Insight({ a, live, tab, setTab }: { a: Analysis | undefined; live: Live
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {!a ? <Empty icon={<Sparkles className="h-5 w-5" />} title="No answer yet">Ask a question to see the answer, the agent's reasoning and how the SQL was checked.</Empty>
-          : tab === "agent" ? <AgentTrace steps={running ? live.steps : a.steps} live={live} running={running} /> : (
+          : tab === "agent" ? <AgentTrace steps={running ? live.steps : a.steps} live={live} running={running} />
+          : a.mode === "analysis" && (running || a.report) ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 font-display text-sm font-semibold">Analysis{!running && <VerdictBadge a={a} />}</h3>
+                {a.status === "completed" && <FeedbackBar a={a} />}
+              </div>
+              {running ? <AnalysisProgress nodes={live.nodes} stage={a.stage} /> : (
+                <>
+                  <NoticeBanner a={a} />
+                  <AnalysisReport a={a} />
+                  <SuggestionChips a={a} />
+                </>
+              )}
+            </div>
+          ) : (
             <div className="space-y-5">
               {a.status === "completed" || (running && live.summaryDraft) ? (
                 <div>
@@ -263,6 +284,7 @@ function Insight({ a, live, tab, setTab }: { a: Analysis | undefined; live: Live
                   {!running && <div className="mb-2"><NoticeBanner a={a} /></div>}
                   <p className={cx("text-[15px] leading-7", running && "thinking-caret")}>{running ? live.summaryDraft : a.summary}</p>
                   {!running && !!a.key_findings.length && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">{a.key_findings.map((k, i) => <li key={i}>{k}</li>)}</ul>}
+                  {!running && <div className="mt-3 empty:hidden"><InsightList items={a.insights} /></div>}
                   {!running && <p className="mt-2 text-2xs text-faint">{a.kind === "revisualize" ? "Re-drawn from the previous answer's data; no new query." : absent ? "Concluded only after checking every filter against the database (evidence below)." : a.summary_source === "computed" ? "Computed from the result (the model's summary had a number not in the data)." : "Every number was checked against the result."}</p>}
                 </div>
               ) : running ? (

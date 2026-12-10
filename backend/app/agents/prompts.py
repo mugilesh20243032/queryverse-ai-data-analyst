@@ -79,9 +79,13 @@ parts) or treemap (many parts); ranking -> bars; how concentrated a total is -> 
 plot; two measures against each other -> scatter (bubble when a third measure sizes the points); places -> map.
 Return JSON: thought (one sentence), chart (exactly one of the valid options), reason (under 15 words, for the user)."""
 
-SUMMARY_SYSTEM = """You explain query results to a business user in plain English.
-Return JSON with: summary (2-3 sentences that answer the question with the actual numbers), key_findings (up to 4 short bullets).
-Use only numbers that appear in the result rows or the computed facts; never calculate new numbers.
+SUMMARY_SYSTEM = """You explain query results to a business user in plain English, like an analyst: what the answer is, and
+what it means.
+Return JSON with: summary (2-3 sentences: first answer the question with the actual numbers, then the most important
+computed insight), key_findings (up to 4 short bullets: the computed insights that matter most, in your words).
+Use only numbers that appear in the result rows, the computed facts or the computed insights; never calculate new numbers
+(no new percentages, differences or ratios: if an insight has the number, use it; otherwise leave it out).
+If an insight says a period is incomplete, say so: never describe an incomplete period as a drop.
 For "highest"/"lowest" statements use the computed facts. Do not speculate about causes."""
 
 
@@ -131,7 +135,7 @@ def chart_messages(question: str, columns: list[str], roles: list[str], rows: li
 
 
 def summary_messages(question: str, sql: str, columns: list[str], rows: list[list], truncated: bool, facts: str = "",
-                     why: bool = False) -> list[dict]:
+                     why: bool = False, insights: str = "") -> list[dict]:
     sample = rows[:20]
     table = json.dumps({"columns": columns, "rows": sample, "rows_shown": len(sample), "total_rows_returned": len(rows),
                         "truncated_by_row_limit": truncated}, default=str)
@@ -139,4 +143,52 @@ def summary_messages(question: str, sql: str, columns: list[str], rows: list[lis
                                "(compare the items with each other), as contributing factors, never as proven reasons." if why else "")
     return [{"role": "system", "content": system},
             {"role": "user", "content": f"Question: {question[:1000]}\nSQL: {sql}\nResult (JSON): {table}\n"
-                                        f"Facts computed from the full result (use these, do not recompute): {facts}"}]
+                                        f"Facts computed from the full result (use these, do not recompute): {facts}"
+                                        + (f"\nInsights computed in code (correct; use their numbers as they are):\n{insights}" if insights else "")}]
+
+
+ANALYSIS_PLAN_SYSTEM = """You plan a short data analysis. The user asked an open question; split it into 3 to 5 ANGLES:
+concrete questions that one SQL query each can answer, and that together answer the user's question.
+Good angles for most open questions: the measure over time (per month or year); the breakdown by the main category
+(country, product, genre, category, employee...); the top items; customers (how many, top customers' share); two
+measures together (revenue and number of orders). Pick the ones that fit the question and this schema.
+Each angle question must name the measure and the grouping ("Revenue per month", "Top 10 products by revenue").
+If you filter on a year or date, it must lie inside the date range given in the data facts; otherwise don't filter on dates.
+Use only tables and columns that exist in the schema. No angle may change data.
+Return JSON: thought (one sentence), angles: [{question, purpose (what it shows, a few words)}].
+""" + UNTRUSTED_GUARD
+
+
+def analysis_plan_messages(question: str, catalog_text: str, data_facts: str = "", examples: list[str] | None = None,
+                           earlier: str = "") -> list[dict]:
+    ex = "\n".join(f"- {e}" for e in (examples or [])[:6])
+    return [{"role": "system", "content": ANALYSIS_PLAN_SYSTEM},
+            {"role": "user", "content": f"Schema:\n{catalog_text}\n{data_facts}\n"
+                                        + (f"Example questions this dataset answers well:\n{ex}\n" if ex else "")
+                                        + (f"Earlier in the chat: {earlier[:300]}\n" if earlier else "")
+                                        + wrap_untrusted("question", question, 1000)}]
+
+
+REPORT_SYSTEM = """You write a short analysis report for a business user from several query results (the ANGLES).
+Return JSON:
+  headline: 2 sentences that answer the user's question with the most important numbers.
+  findings: 3 to 6 findings, each {text, angle}: one sentence with its numbers, and the number of the angle it comes from.
+  caveats: things that limit the conclusions (incomplete periods, unidentified customers, small numbers); may be empty.
+  next_questions: up to 3 follow-up questions worth asking next.
+Use only numbers that appear in an angle's rows or its computed insights, and cite that angle. Never calculate new numbers.
+If an insight says a period is incomplete, say so; never describe an incomplete period as a drop.
+Do not claim causes: the data shows what happened and how things relate, not why."""
+
+
+def report_messages(question: str, sections: list[dict[str, Any]], why: bool = False) -> list[dict]:
+    parts = []
+    for i, s in enumerate(sections, 1):
+        if s.get("status") != "completed":
+            parts.append(f"ANGLE {i}: {s['question']} -- no result ({s.get('error') or s.get('status')})")
+            continue
+        rows = json.dumps({"columns": s["columns"], "rows": s["rows"][:12], "row_count": s["row_count"]}, default=str)
+        ins = "\n".join(f"  - {x['text']}" for x in s.get("insights") or [])
+        parts.append(f"ANGLE {i}: {s['question']}\nResult: {rows}\nComputed insights:\n{ins or '  (none)'}")
+    system = REPORT_SYSTEM + ("\nThe user asked WHY: present the measured factors that stand out, never as proven reasons." if why else "")
+    return [{"role": "system", "content": system},
+            {"role": "user", "content": wrap_untrusted("question", question, 1000) + "\n\n" + "\n\n".join(parts)}]

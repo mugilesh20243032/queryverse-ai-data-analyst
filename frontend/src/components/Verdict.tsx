@@ -15,6 +15,10 @@ export function verdictOf(a: Analysis): Verdict | null {
     if (a.investigation?.verdict === "confirmed_absent") {
       return { label: "No matching data", tone: "warn", detail: "Every filter was checked against the database before concluding." };
     }
+    if (a.answer_type === "analysis" || a.mode === "analysis") {
+      const n = (a.sections ?? []).filter((s) => s.status === "completed").length;
+      return { label: `Analysis: ${n} angle${n === 1 ? "" : "s"}`, tone: "info", detail: "Answered from several separate queries; each finding names the angle it rests on." };
+    }
     if (a.answer_type === "why") {
       return { label: "Why: measurable factors only", tone: "info", detail: "The data records what happened, not why. These figures explain it; they don't prove a cause." };
     }

@@ -1,5 +1,5 @@
 // Mirrors backend/app/schemas/api.py
-export type AnalysisStatus = "queued" | "running" | "completed" | "needs_clarification" | "rejected_unsafe" | "failed";
+export type AnalysisStatus = "queued" | "running" | "completed" | "needs_clarification" | "rejected_unsafe" | "failed" | "no_data";
 
 export type ChartType = "metric" | "bar" | "hbar" | "line" | "area" | "donut" | "stacked_bar" | "grouped_bar" | "heatmap" | "scatter" | "histogram"
   | "treemap" | "pareto" | "combo" | "bubble" | "box" | "map" | "table";
@@ -13,7 +13,22 @@ export interface Chart {
   picked_by?: "agent" | "rules"; rule_choice?: ChartType;
 }
 
-export type AnswerType = "answer" | "why" | "vague" | "not_in_data";
+export type AnswerType = "answer" | "why" | "vague" | "not_in_data" | "analysis";
+
+/** Computed in code from the result (shares, changes, ratios, incomplete periods): correct by construction. */
+export interface Insight { kind: string; text: string; numbers: number[]; how: string; caveat: boolean }
+
+/** One angle of a deep analysis: a separate validated read-only query with its own chart and insights. */
+export interface Section {
+  question: string; purpose: string; status: AnalysisStatus | "skipped"; sql: string | null; error?: string;
+  columns?: string[]; types?: string[]; rows?: Cell[][]; row_count?: number; truncated?: boolean; chart?: Chart | null;
+  summary?: string | null; key_findings?: string[]; insights?: Insight[]; checks?: Check[]; tables_used?: string[];
+}
+export interface Report {
+  headline: string; headline_source: "model" | "computed";
+  findings: { text: string; angle: number; source: "model" | "computed" }[];
+  caveats: string[]; next_questions: string[]; dropped: string[];
+}
 
 export interface Attempt { stage: string; sql: string; rule?: string; error?: string }
 
@@ -45,6 +60,7 @@ export interface Analysis {
   steps: AgentStep[]; checks: Check[]; investigation: Diagnosis | null;
   error: string | null; error_code: string | null;
   answer_type?: AnswerType | null; notice?: string | null; suggestions?: string[];
+  insights?: Insight[]; mode?: "question" | "analysis"; sections?: Section[]; report?: Report | null;
   query_ms: number | null; total_ms: number | null; model: string | null; prompt_tokens: number; completion_tokens: number;
   trace_url: string | null; feedback_rating: 1 | -1 | null; feedback_comment: string | null; created_at: string;
 }

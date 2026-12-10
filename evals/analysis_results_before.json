@@ -1,0 +1,199 @@
+{
+ "meta": {
+  "date": "2026-12-10 12:51 UTC",
+  "label": "before",
+  "file": "analyses.jsonl",
+  "mode": null,
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "cases": 8,
+  "completed": 8,
+  "insight_recall": 28.0,
+  "cases_all_insights": 0.0,
+  "untraceable_rate": 0.0,
+  "derived_per_answer": 1.12,
+  "causal_claims": 0.0,
+  "median_latency_s": 9.25
+ },
+ "rows": [
+  {
+   "id": "A1",
+   "dataset": "retail",
+   "q": "Analyse our sales performance in 2011",
+   "status": "completed",
+   "hits": [
+    false,
+    false,
+    false,
+    true
+   ],
+   "expect": [
+    "November is the peak month",
+    "December 2011 is partial",
+    "UK share of revenue (%)",
+    "total 2011 revenue"
+   ],
+   "untraceable": [],
+   "derived": 0,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 6.3,
+   "text": "order count: 18,223; revenue gbp: 9,494,110.51."
+  },
+  {
+   "id": "A2",
+   "dataset": "retail",
+   "q": "Why did revenue drop in December 2011?",
+   "status": "completed",
+   "hits": [
+    false,
+    false,
+    false
+   ],
+   "expect": [
+    "December 2011 is partial (data ends on 9 December)",
+    "December 2011 revenue",
+    "November 2011 revenue"
+   ],
+   "untraceable": [],
+   "derived": 0,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 16.6,
+   "text": "25,032."
+  },
+  {
+   "id": "A3",
+   "dataset": "retail",
+   "q": "Give me a deep dive into our customers",
+   "status": "completed",
+   "hits": [
+    false,
+    true,
+    true
+   ],
+   "expect": [
+    "number of customers",
+    "United Kingdom has the most customers",
+    "top 5 customers' share of revenue (%)"
+   ],
+   "untraceable": [],
+   "derived": 1,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 17.4,
+   "text": "United Kingdom, Netherlands, EIRE, Germany, France, Australia, Spain, Switzerland \u2026 (10 rows). 10 row(s). Highest customer_count: 353,985 (United Kingdom). Lowest customer_count: 321 (Japan). Sum of customer_count across rows: 387,804."
+  },
+  {
+   "id": "A4",
+   "dataset": "chinook",
+   "q": "Analyse which genres and artists drive revenue",
+   "status": "completed",
+   "hits": [
+    false,
+    true,
+    false
+   ],
+   "expect": [
+    "Rock is the top genre",
+    "Rock share of revenue (%)",
+    "Iron Maiden is the top artist"
+   ],
+   "untraceable": [],
+   "derived": 0,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 9.3,
+   "text": "The top 5 genres and artists that drive revenue are Sci Fi & Fantasy, Latin, Drama, Alternative & Punk, and TV Shows. Sci Fi & Fantasy has the highest total revenue of $35.82, while Latin has the lowest total revenue of $0.99.\nSci Fi & Fantasy is the most profitable genre with a total revenue of $35.82.\nLatin has the lowest revenue of $0.99.\nDrama is the third most profitable genre with a total revenue of $21.89.\nAlternative & Punk is the fourth most profitable genre with a total revenue of $21.78."
+  },
+  {
+   "id": "A5",
+   "dataset": "chinook",
+   "q": "How are sales trending over the years and across countries?",
+   "status": "completed",
+   "hits": [
+    false,
+    false,
+    false
+   ],
+   "expect": [
+    "USA is the biggest market",
+    "USA share of revenue (%)",
+    "best year's total"
+   ],
+   "untraceable": [],
+   "derived": 2,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 29.6,
+   "text": "The sales data shows that sales have been increasing over the years, with the highest sales occurring in Argentina in 2025 and the lowest sales occurring in Australia in 2021. The total sales across all years and countries is $204,321.00.\nSales have been increasing over the years.\nArgentina had the highest sales in 2025.\nAustralia had the lowest sales in 2021.\nThe total sales across all years and countries is $204,321.00."
+  },
+  {
+   "id": "A6",
+   "dataset": "northwind",
+   "q": "Analyse our product categories",
+   "status": "completed",
+   "hits": [
+    true,
+    false,
+    false
+   ],
+   "expect": [
+    "Beverages is the top category",
+    "top category share of revenue (%)",
+    "C\u00f4te de Blaye is the top product"
+   ],
+   "untraceable": [],
+   "derived": 3,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 8.2,
+   "text": "Our product categories include Beverages, Condiments, Produce, Meat/Poultry, Seafood, and Dairy Products. The highest unit price is $263.50 for 'Carnarvon Tigers' in the Seafood category, while the lowest unit price is $2.50 for 'Queso Cabrales' in the Dairy Products category. The total sum of unit prices across all products is $2,220.21.\nBeverages have the highest unit price.\nDairy Products have the lowest unit price.\nThe total sum of unit prices is $2,220.21.\nThere are 77 products in total."
+  },
+  {
+   "id": "A7",
+   "dataset": "northwind",
+   "q": "Compare employee performance",
+   "status": "completed",
+   "hits": [
+    true,
+    false,
+    false
+   ],
+   "expect": [
+    "Margaret Peacock leads",
+    "top employee's share of sales (%)",
+    "top employee's order count"
+   ],
+   "untraceable": [],
+   "derived": 2,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 9.2,
+   "text": "The top 5 employees based on total sales are Margaret Peacock, Janet Leverling, Nancy Davolio, Andrew Fuller, and Laura Callahan. Margaret has the highest total sales of $225,763.70, while Steven Buchanan has the lowest total sales of $68,792.28. The total sales across all employees sum up to $1,239,855.61.\nMargaret Peacock has the highest total sales.\nSteven Buchanan has the lowest total sales.\nThe total sales across all employees sum up to $1,239,855.61.\nThe top 5 employees based on total sales are Margaret Peacock, Janet Leverling, Nancy Davolio, Andrew Fuller, and Laura Callahan."
+  },
+  {
+   "id": "A8",
+   "dataset": "northwind",
+   "q": "What drives revenue across countries?",
+   "status": "completed",
+   "hits": [
+    true,
+    false,
+    false
+   ],
+   "expect": [
+    "USA (or Germany) leads",
+    "top country's share of revenue (%)",
+    "top country's number of orders"
+   ],
+   "untraceable": [],
+   "derived": 1,
+   "causal": false,
+   "sections": 0,
+   "latency_s": 7.1,
+   "text": "USA, Germany, Austria, Brazil, France, UK, Venezuela, Sweden \u2026 (10 rows). 10 row(s). Highest total_revenue: 245,584.61 (USA). Lowest total_revenue: 49,979.91 (Ireland). Sum of total_revenue across rows: 1,062,610.45."
+  }
+ ]
+}
