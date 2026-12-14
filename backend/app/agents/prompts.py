@@ -60,6 +60,10 @@ For a follow-up, rewrite it as ONE complete question that makes sense without th
   "top 5 songs from them" becomes "What are the top 5 songs by Iron Maiden?". Don't repeat the earlier question.
 - But "top 5 of them" / "the others" / "list more" after a ranking asks for MORE of that same ranking: after "Which artist
   has the most albums?" answered Iron Maiden, "list out top 5 of them" becomes "Which 5 artists have the most albums?".
+- "list them (out)" / "show them" after a COUNT lists the things that were counted: after "How many superheroes are
+  there?" answered 750, "list them out" becomes "List the names of all superheroes."
+- "I mean ..." corrects the previous turn: keep its subject and apply the correction. After "List the superheroes"
+  was answered with a count, "i mean their names" becomes "List the names of all superheroes."
 - Keep the user's meaning: don't add filters, metrics or limits they didn't ask for.
 - Copy names exactly as they appear in the values, character for character (accents included).
 Return JSON: thought (one sentence), is_follow_up, refers_to_turn (the turn number it depends on, 0 if none),
@@ -95,7 +99,7 @@ def _clip(s: str, n: int) -> str:
 
 def agent_messages(question: str, catalog_text: str, schema: str, data_facts: str, steps: list[dict[str, Any]],
                    context: list[dict[str, Any]] | None = None, max_history: int = 8, *, title: str = "", notes: str = "",
-                   focus: int | None = None, why: bool = False) -> list[dict]:
+                   focus: int | None = None, why: bool = False, redo: str | None = None) -> list[dict]:
     system = AGENT_SYSTEM.replace("{schema}", schema).replace("{title}", title or schema).replace("{notes}", notes or "- (none)")
     msgs = [{"role": "system", "content": f"{system}\n\nSchema:\n{catalog_text}\n\nData facts:\n{data_facts}"}]
     if context:
@@ -105,6 +109,8 @@ def agent_messages(question: str, catalog_text: str, schema: str, data_facts: st
     msgs.append({"role": "user", "content": wrap_untrusted("question", question, 1000)})
     if why:
         msgs.append({"role": "user", "content": WHY_TASK})
+    if redo:
+        msgs.append({"role": "user", "content": redo})
     shown = steps[-max_history:]
     if shown:
         hist = []
@@ -115,6 +121,27 @@ def agent_messages(question: str, catalog_text: str, schema: str, data_facts: st
         head = f"({skipped} earlier steps omitted)\n" if skipped else ""
         msgs.append({"role": "user", "content": f"Your steps so far:\n{head}" + "\n\n".join(hist) + "\n\nWhat is the next step?"})
     return msgs
+
+
+def redo_note(prev: dict[str, Any]) -> str:
+    """The user asked an earlier turn again: tell the agent what that turn answered, so this answer differs."""
+    if prev.get("status") == "completed" and prev.get("columns"):
+        got = f"it returned {prev.get('row_count') or len(prev.get('rows') or [])} row(s) with columns {', '.join(prev['columns'])}"
+        if prev.get("summary"):
+            got += f' ("{_clip(prev["summary"], 160)}")'
+    else:
+        got = f"it ended without an answer ({_clip(prev.get('error') or prev.get('status') or '', 160)})"
+    sql = f"\nIts SQL: {_clip(prev['sql'], 400)}" if prev.get("sql") else ""
+    head = f"The user already asked this in turn {prev['turn']} and {got}.{sql}\n"
+    rows, cols = prev.get("rows") or [], prev.get("columns") or []
+    if prev.get("status") == "completed" and len(rows) == 1 and len(cols) == 1:
+        return head + ("That was a single count, and asking again means they want the items themselves: return them (their "
+                       "names, one row each, ordered). Don't return the count again.")
+    if prev.get("status") == "completed":
+        return head + ("Asking again means they want to see it again or it wasn't quite what they meant. Answer it again from "
+                       "the data (running a query again is fine), returning exactly what the question asks for. It is "
+                       "answerable: the earlier turn found it in the data.")
+    return head + "Try again with a different query; the earlier attempt didn't answer it."
 
 
 def follow_up_messages(message: str, context: list[dict[str, Any]], signal: str | None = None) -> list[dict]:

@@ -45,9 +45,10 @@ STOP = {"what", "whats", "the", "is", "are", "was", "were", "how", "me", "my", "
 
 @dataclass
 class QuestionType:
-    kind: str = "answer"                          # answer | why | event_reason | vague
+    kind: str = "answer"                          # answer | why | event_reason | vague | redo
     reason: str = ""                              # one line: why it was classified so (shown in the trace)
     options: list[str] = field(default_factory=list)
+    turn: int | None = None                       # redo: the earlier turn asked again
 
 
 def _stem(w: str) -> str:
@@ -104,9 +105,10 @@ def classify(question: str, standalone: str, catalog: Catalog, context: list[dic
     if follow_up and context:
         earlier = {_norm(c.get("understood") or c.get("question") or ""): c for c in context}
         prev = earlier.get(_norm(sa))
-        if prev and _norm(q) != _norm(prev.get("question") or ""):
-            return QuestionType("vague", f"asks the same as turn {prev['turn']} again in other words",
-                                repeat_options(prev, examples or []))
+        if prev:
+            # asked again ("i mean list the superheroes", "i mean their names"): the earlier answer missed, so redo it
+            # differently. Never "too vague": seen live, a correction was refused twice with retail-only suggestions.
+            return QuestionType("redo", f"asks turn {prev['turn']} again: its answer wasn't what was wanted", turn=prev["turn"])
     return QuestionType()
 
 
@@ -116,12 +118,6 @@ def event_options(event: str) -> list[str]:
             "returned": "returns", "refund": "refunds", "late": "late orders", "delay": "delays", "delayed": "delays"}.get(e, f"{e}s")
     return [f"Which products have the most {noun}?", f"How many {noun} per month?", f"Which countries have the most {noun}?",
             f"Which customers have the most {noun}?"]
-
-
-def repeat_options(prev: dict, examples: list[str]) -> list[str]:
-    subject = prev.get("understood") or prev.get("question") or ""
-    return [f"Break down {subject.rstrip('?')} by month", f"Break down {subject.rstrip('?')} by country",
-            f"Units sold vs average price for: {subject.rstrip('?')}", *examples[:1]]
 
 
 WHY_NOTE = ("The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.")

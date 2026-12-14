@@ -137,3 +137,11 @@ def test_a_measure_named_total_is_not_called_the_total_total():
                            scope=None, coverage=None, additive={"total_revenue"})
     texts = " ".join(i.text for i in ins)
     assert "of the total revenue" in texts and "total total" not in texts
+
+
+def test_a_list_cut_by_the_row_limit_says_how_many_there_are_in_all():
+    from app.services.insights import compute_insights
+    rows = [[f"Hero {i}"] for i in range(500)]
+    ins = compute_insights(["superhero_name"], ["text"], rows, scope={"count": 750, "totals": {}})
+    assert [(i.kind, i.text, i.caveat) for i in ins] == [("cut_off", "Showing 500 of 750 (superhero name): the row limit cut the list.", True)]
+    assert compute_insights(["superhero_name"], ["text"], rows[:20], scope=None) == []

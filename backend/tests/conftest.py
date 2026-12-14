@@ -90,7 +90,9 @@ class Script:
         question = (q.group(1) if q else "").lower()
         if schema.__name__ == "ResultSummary":
             return self.summary
-        if schema.__name__ == "FollowUp":
+        if schema.__name__ == "FollowUp":       # a list gives one rewrite per call (the last one repeats)
+            if isinstance(self.follow_up, list):
+                return self.follow_up.pop(0) if len(self.follow_up) > 1 else self.follow_up[0]
             return self.follow_up
         if schema.__name__ == "ChartPick":
             return self.chart_pick

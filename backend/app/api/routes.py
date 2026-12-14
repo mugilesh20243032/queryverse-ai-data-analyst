@@ -299,6 +299,9 @@ async def delete_conversation(cid: str, request: Request, s: AsyncSession = Depe
     running = (await s.execute(select(func.count()).where(Analysis.conversation_id == cid, Analysis.status.in_(("queued", "running"))))).scalar_one()
     if running:
         raise AppError("conflict", "Wait for the running answer to finish before deleting this chat", 409)
+    ws = request.app.state.workspaces.get(c.dataset)
+    if ws is not None:
+        await ws.runner.forget(cid)       # its memory thread goes with it
     await s.delete(c)
     return Response(status_code=204)
 

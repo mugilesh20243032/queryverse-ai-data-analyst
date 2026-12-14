@@ -5,6 +5,10 @@ just the earlier questions. Each turn is remembered with the question as it was 
 values it returned (a few rows); older turns are kept to a one-line gist so a small model isn't flooded.
 
 The rows come from the stored result, so the memory never contains anything the database didn't return.
+
+Storage is LangGraph's short-term memory: each chat is a checkpointed thread (thread_id = conversation id) whose
+`messages` channel holds one HumanMessage + AIMessage pair per turn. The AIMessage carries the turn's record in
+`additional_kwargs["turn_memory"]`; `memory_context` picks the window with langchain_core's `trim_messages`.
 """
 from __future__ import annotations
 
@@ -12,17 +16,20 @@ import re
 import unicodedata
 from typing import Any
 
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, trim_messages
+
 from ..db.models import Analysis
 
 MEMORY_TURNS = 6          # turns loaded from the conversation (completed, failed or "not in the data")
 DETAILED_TURNS = 3        # the most recent turns (and the one a follow-up points at) are shown with their values
 ROWS_SHOWN = 5
 REMEMBERED = ("completed", "failed", "needs_clarification")
+ROWS_KEPT = 100           # rows a turn keeps in memory (a chart redraw reloads the full result from the database)
 
 
 def turn_memory(a: Analysis) -> dict[str, Any]:
     """One remembered turn. `rows` keeps the full stored result (re-drawing a chart needs it); prompts show a few rows."""
-    return {"turn": a.turn, "question": a.question, "understood": a.standalone_question or a.question, "status": a.status,
+    return {"analysis_id": a.id, "turn": a.turn, "question": a.question, "understood": a.standalone_question or a.question, "status": a.status,
             "kind": a.kind, "sql": a.sql, "columns": a.columns, "types": a.column_types, "rows": a.rows, "row_count": a.row_count,
             "truncated": a.truncated, "explanation": a.explanation, "summary": a.summary, "error": a.error,
             "chart": (a.chart or {}).get("type")}
@@ -137,3 +144,42 @@ def memory_text(context: list[dict[str, Any]], focus: int | None = None, with_sq
             gist = f" -> {_clip(c.get('summary'), 120)}" if c["status"] == "completed" and c.get("summary") else ""
             out.append(f"Turn {c['turn']}: \"{_clip(c['understood'], 160)}\" ({_outcome(c)}){gist}")
     return "\n".join(out)
+
+
+def turn_messages(a: Analysis) -> list[AnyMessage]:
+    """One turn as chat messages: what the user typed, and what the agent answered with its record attached."""
+    mem = turn_memory(a)
+    mem["rows"] = (mem.get("rows") or [])[:ROWS_KEPT]
+    return [HumanMessage(content=a.question, id=f"{a.id}:q"),
+            AIMessage(content=_detail(mem, with_sql=False), id=f"{a.id}:a", additional_kwargs={"turn_memory": mem})]
+
+
+def memory_context(messages: list[AnyMessage], turns: int = MEMORY_TURNS) -> list[dict[str, Any]]:
+    """The remembered turns, oldest first: the last `turns` exchanges of the thread."""
+    window = trim_messages(messages, strategy="last", token_counter=len, max_tokens=2 * turns, start_on="human")
+    out = []
+    for m in window:
+        mem = m.additional_kwargs.get("turn_memory") if isinstance(m, AIMessage) else None
+        if mem and mem.get("status") in REMEMBERED:
+            out.append(mem)
+    return out
+
+
+FILLER = {"list", "show", "name", "names", "them", "these", "those", "their", "there", "they", "what", "which", "mean", "many",
+          "much", "more", "give", "tell", "about", "each", "every", "with", "from", "does", "have", "also", "only", "please",
+          "want", "know", "same", "again", "like", "into", "then", "than", "that", "this", "were", "will", "would", "could"}
+
+
+def content_words(message: str) -> set[str]:
+    """The words that name something ("customers", "france"); empty for a bare "list them out" / "i mean their names"."""
+    return {w for w in re.findall(r"[a-z0-9]{4,}", _fold(message)) if w not in FILLER}
+
+
+def mentions_turn(message: str, c: dict[str, Any] | None) -> bool:
+    """Does the message name something from that turn (its question or the values it returned)? "list them out" names
+    nothing, so it means the latest turn, not an older one the model picked."""
+    if not c:
+        return False
+    words = content_words(message)
+    hay = _fold(" ".join([c.get("question") or "", c.get("understood") or "", *answer_labels(c, 50)]))
+    return any(w in hay for w in words)

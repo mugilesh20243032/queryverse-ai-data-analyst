@@ -49,11 +49,11 @@ def test_the_vocabulary_comes_from_the_schema(app):
     assert names_something("Which countries do we sell to?", vocab) and not names_something("tell me something interesting", vocab)
 
 
-def test_a_follow_up_that_only_repeats_an_earlier_question_is_vague(app):
+def test_a_follow_up_that_repeats_an_earlier_question_is_redone_not_refused(app):
     cat = app.state.runner.deps.catalog
     ctx = [{"turn": 1, "question": "top products?", "understood": "Which products earn the most revenue?", "status": "completed"}]
     qt = classify("and those ones, the products?", "Which products earn the most revenue?", cat, ctx, follow_up=True)
-    assert qt.kind == "vague" and "turn 1" in qt.reason and qt.options
+    assert qt.kind == "redo" and qt.turn == 1 and "turn 1" in qt.reason
 
 
 async def test_a_why_follow_up_is_answered_with_factors_and_a_note(client, app, script):
@@ -114,3 +114,14 @@ def test_a_count_in_the_summary_must_come_from_the_rows():
     assert not summary_is_grounded("These products were cancelled 10 times each.", rows, facts)
     assert summary_is_grounded("These are the 10 products cancelled most often.", rows, facts)
     assert summary_is_grounded("A was cancelled 184 times.", [["A", 184]], {"row_count": 1})
+
+
+async def test_a_why_follow_up_keeps_its_why_when_the_rewrite_drops_it(client, app, script):
+    h = await login(client)
+    cid = (await client.post("/api/v1/conversations", json={}, headers=h)).json()["id"]
+    await chat_turn(client, app, cid, "Revenue by country", h)
+    script.follow_up = {"thought": "Total.", "is_follow_up": True, "refers_to_turn": 1,
+                        "standalone_question": "What is the total revenue of France?"}
+    e = await chat_turn(client, app, cid, "can i know how it generates the most revenue?", h)
+    assert e["answer_type"] == "why"
+    assert e["standalone_question"].startswith("What is the total revenue of France: why or how?")

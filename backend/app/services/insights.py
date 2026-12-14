@@ -159,8 +159,15 @@ def compute_insights(columns: list[str], types: list[str], rows: list[list[Any]]
     dims = [c for c in cols if c.role in ("time", "calendar", "geo", "category", "id")]
     labels = [c for c in dims if c.role != "id"] or dims
     out: list[Insight] = []
+    count = (scope or {}).get("count")
+    if count and count > len(rows):
+        # seen live: "List the superheroes" showed 500 names as "(500 rows)" while there are 750
+        what = human(labels[0].name) if labels else "rows"
+        out.append(Insight("cut_off", f"Showing {len(rows):,} of {count:,} ({what}): the row limit cut the list.",
+                           [float(len(rows)), float(count)], "rows returned vs count(*) of the same query without its LIMIT",
+                           caveat=True, weight=95))
     if not measures:
-        return []
+        return out
     m = measures[0]
     temporal = [c for c in labels if c.role in ("time", "calendar")]
     others = [c for c in labels if c.role not in ("time", "calendar")]

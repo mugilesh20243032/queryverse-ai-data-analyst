@@ -9,19 +9,21 @@ from dataclasses import replace
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import func, select, update
 
 from ..db.models import Analysis, Conversation
 from ..db.session import session_scope
 from ..schemas.agent import AnalysisPlan, AnalysisReport
 from ..services import events
-from ..services.memory import MEMORY_TURNS, REMEMBERED, turn_memory
+from ..services.memory import MEMORY_TURNS, memory_context, turn_messages
 from ..services.question_type import WHY, WHY_NOTE
 from ..shared.logging import get_logger
 from ..shared.tracing import flush, graph_callbacks, run_span
 from . import prompts
 from .analysis import build_report, choose_angles, wants_analysis
-from .graph import Deps, _usage, build_graph, safe_error
+from .graph import Deps, _usage, build_graph, safe_error, turn_input
 
 log = get_logger("runner")
 
@@ -32,9 +34,12 @@ MESSAGES = {
 
 
 class AnalysisRunner:
-    def __init__(self, deps: Deps, dataset: str = "retail"):
+    def __init__(self, deps: Deps, dataset: str = "retail", checkpointer: BaseCheckpointSaver | None = None):
         self.deps, self.dataset = deps, dataset
-        self.graph = build_graph(deps).compile()
+        # chat memory = LangGraph short-term memory: one checkpointed thread per conversation (Postgres in the app,
+        # in-process when none is given); each turn appends its question and answer to the thread's messages
+        self.memory = checkpointer or InMemorySaver()
+        self.graph = build_graph(deps).compile(checkpointer=self.memory)
         # one angle of a deep analysis: the same agent with smaller budgets (5 angles must fit in one analysis)
         self.angle_graph = build_graph(replace(deps, max_steps=6, max_queries=3, time_budget_s=min(75.0, deps.time_budget_s),
                                                chart_agent=False)).compile()
@@ -45,27 +50,68 @@ class AnalysisRunner:
         """mode: "analysis" (deep analysis), "question" (one query), or None: decided from the question's wording."""
         analysis = mode == "analysis" or (mode is None and wants_analysis(question))
         aid = str(uuid.uuid4())
-        context: list[dict[str, Any]] = []
         async with session_scope() as s:
             turn = 0
             if conversation_id:
                 conv = await s.get(Conversation, conversation_id, with_for_update=True)
                 turn = ((await s.execute(select(func.coalesce(func.max(Analysis.turn), 0))
                                             .where(Analysis.conversation_id == conversation_id))).scalar_one() or 0) + 1
-                prev = (await s.execute(select(Analysis).where(Analysis.conversation_id == conversation_id, Analysis.status.in_(REMEMBERED))
-                                        .order_by(Analysis.turn.desc()).limit(MEMORY_TURNS))).scalars().all()
-                context = [turn_memory(a) for a in reversed(prev)]
                 if conv is not None:
                     if turn == 1 and conv.title in ("", "New chat"):
                         conv.title = question[:80]
                     conv.updated_at = func.now()
             s.add(Analysis(id=aid, question=question, status="queued", conversation_id=conversation_id, turn=turn, dataset=self.dataset,
                            mode="analysis" if analysis else "question"))
-        work = self._drive_analysis(aid, question, context) if analysis else self._drive(aid, question, context)
-        t = asyncio.create_task(work, name=f"analysis-{aid}")
+        thread = conversation_id or aid
+        t = asyncio.create_task(self._turn(aid, question, thread, conversation_id, analysis), name=f"analysis-{aid}")
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
         return aid
+
+    async def _turn(self, aid: str, question: str, thread: str, conversation_id: str | None, analysis: bool) -> None:
+        if conversation_id:
+            await self._ensure_memory(thread, conversation_id, aid)
+        if analysis:
+            await self._drive_analysis(aid, question, await self.recall(thread))
+        else:
+            await self._drive(aid, question, thread)
+        await self.remember(aid, thread)
+
+    def _thread(self, thread: str) -> RunnableConfig:
+        return {"configurable": {"thread_id": thread}}
+
+    async def recall(self, thread: str) -> list[dict[str, Any]]:
+        """The remembered turns of a chat thread, oldest first."""
+        snap = await self.graph.aget_state(self._thread(thread))
+        return memory_context(snap.values.get("messages") or [])
+
+    async def remember(self, aid: str, thread: str) -> None:
+        """Append the finished turn (question + answer with its values) to the thread's messages."""
+        try:
+            async with session_scope() as s:
+                a = await s.get(Analysis, aid)
+                msgs = turn_messages(a) if a is not None and a.status not in ("queued", "running") else []
+            if msgs:
+                await self.graph.aupdate_state(self._thread(thread), {"messages": msgs}, as_node="explain_results")
+        except Exception as e:   # noqa: BLE001 - the answer is saved; only the memory of it is missing
+            log.warning("remember_failed", analysis_id=aid, error_type=type(e).__name__)
+
+    async def _ensure_memory(self, thread: str, conversation_id: str, aid: str) -> None:
+        """A chat from before the memory moved to the checkpointer (or after a restart without Postgres memory):
+        seed its thread from the stored turns once."""
+        snap = await self.graph.aget_state(self._thread(thread))
+        if snap.values.get("messages"):
+            return
+        async with session_scope() as s:
+            prev = (await s.execute(select(Analysis).where(Analysis.conversation_id == conversation_id, Analysis.id != aid,
+                                                           Analysis.status.notin_(("queued", "running")))
+                                    .order_by(Analysis.turn.desc()).limit(MEMORY_TURNS))).scalars().all()
+            msgs = [m for a in reversed(prev) for m in turn_messages(a)]
+        if msgs:
+            await self.graph.aupdate_state(self._thread(thread), {"messages": msgs}, as_node="explain_results")
+
+    async def forget(self, conversation_id: str) -> None:
+        await self.memory.adelete_thread(conversation_id)
 
     async def wait_idle(self, timeout_s: float = 60) -> None:
         if self._tasks:
@@ -78,13 +124,13 @@ class AnalysisRunner:
                                   .returning(Analysis.id))
             return len(list(res))
 
-    async def _drive(self, aid: str, question: str, context: list[dict[str, Any]]) -> None:
+    async def _drive(self, aid: str, question: str, thread: str) -> None:
         t0 = time.perf_counter()
         with run_span("analyst_question", input={"question": question}, metadata={"analysis_id": aid}) as (trace_id, _):
             config: RunnableConfig = {"callbacks": graph_callbacks(), "run_name": "analyst_question", "metadata": {"analysis_id": aid},
-                                      "recursion_limit": 4 * self.deps.max_steps + 20}
+                                      "recursion_limit": 4 * self.deps.max_steps + 20, "configurable": {"thread_id": thread}}
             try:
-                final = await self.graph.ainvoke({"analysis_id": aid, "question": question, "context": context}, config)
+                final = await self.graph.ainvoke(turn_input(aid, question), config)
                 error, code = None, None
             except Exception as e:
                 log.warning("analysis_failed", analysis_id=aid, error_type=type(e).__name__)

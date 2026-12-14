@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import FastAPI
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from sqlalchemy import text
 
@@ -66,6 +68,13 @@ def create_app(settings: Settings | None = None, overrides: Overrides | None = N
         ro_pool = AsyncConnectionPool(s.readonly_database_url.get_secret_value(), min_size=1, max_size=5, open=False,
                                       kwargs={"application_name": "analyst-readonly"})
         await ro_pool.open(wait=True, timeout=30)
+        # chat memory: LangGraph's Postgres checkpointer, one thread per conversation (tables created by setup())
+        mem_pool = AsyncConnectionPool(s.database_url.get_secret_value().replace("+psycopg", ""), min_size=1, max_size=4, open=False,
+                                       kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row,
+                                               "application_name": "analyst-memory"})
+        await mem_pool.open(wait=True, timeout=30)
+        memory = AsyncPostgresSaver(mem_pool)  # type: ignore[arg-type]
+        await memory.setup()
         base = client_from_settings(s)
         sql_llm = o.sql_llm or LiteLLMClient(model=s.sql_llm_model, base_url=s.llm_base_url, api_key=base.api_key,
                                              timeout_s=s.llm_timeout_s, temperature=0.0, max_validation_retries=1,
@@ -83,7 +92,7 @@ def create_app(settings: Settings | None = None, overrides: Overrides | None = N
                         max_rows=s.max_rows, max_steps=s.max_agent_steps, max_queries=s.max_query_attempts,
                         time_budget_s=s.agent_time_budget_s, data_facts=await data_facts(executor, catalog),
                         title=meta.title, notes=meta.notes, examples=list(meta.examples), chart_agent=s.chart_agent)
-            ws = Workspace(meta=meta, catalog=catalog, tools=DataTools(catalog, executor), runner=AnalysisRunner(deps, name))
+            ws = Workspace(meta=meta, catalog=catalog, tools=DataTools(catalog, executor), runner=AnalysisRunner(deps, name, memory))
             workspaces[name] = ws
             return ws
 
@@ -104,6 +113,7 @@ def create_app(settings: Settings | None = None, overrides: Overrides | None = N
         for ws in workspaces.values():
             await ws.runner.wait_idle(timeout_s=10)
         await ro_pool.close()
+        await mem_pool.close()
         if o.init_db:
             await dispose()
 

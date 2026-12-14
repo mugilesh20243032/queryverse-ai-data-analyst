@@ -22,9 +22,11 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import wraps
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
+from langchain_core.messages import AnyMessage
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
 
 from ..db.models import Analysis
 from ..db.session import session_scope
@@ -33,12 +35,13 @@ from ..services import events
 from ..services.charts import LABEL, choose_chart, normalise_type, profile, revisualize_request
 from ..services.charts import WHY as WHY_CHART
 from ..services.data_tools import DataTools, Observation, ToolError
-from ..services.insights import allowed_numbers, compute_insights, insights_text
+from ..services.insights import allowed_numbers, compute_insights, fmt, insights_text
 from ..services.intent import follow_up_signal, unresolved_reference, unsafe_request
 from ..services.investigation import Check, Diagnoser, check_result
-from ..services.memory import answer_labels, last_answered, repair_names
+from ..services.memory import answer_labels, content_words, last_answered, memory_context, mentions_turn, repair_names
 from ..services.query_executor import QueryError, QueryExecutor
 from ..services.question_type import EVENT, WHY_NOTE, classify, event_message, vague_message
+from ..services.question_type import WHY as WHY_Q
 from ..services.schema_inspector import Catalog
 from ..services.sql_validator import validate_sql
 from ..services.summary_guard import compute_facts, facts_text, fallback_summary, is_identifier, summary_is_grounded
@@ -49,6 +52,7 @@ from . import prompts
 
 log = get_logger("graph")
 PARTIAL_WORDS = re.compile(r"\b(incomplete|partial|only covers|data ends|data starts|not comparable)\b", re.I)
+LIST_REQ = re.compile(r"\b(list|names|name them|(their|there) names?|show (me )?(all|them|the \w+s))\b", re.I)
 RANKING = re.compile(r"\b(most|least|top|bottom|fewest|highest|lowest|best|worst|often|frequently|largest|smallest|biggest)\b", re.I)
 
 # Stop immediately on these: they try to change data, run server functions or escape the dataset. Reading a system catalog
@@ -420,12 +424,13 @@ async def insight_context(sql_text: str, columns: list[str], rows: list[list[Any
         c for i, c in enumerate(columns)
         if rows and isinstance(rows[0][i], (int, float)) and not isinstance(rows[0][i], bool) and not NON_ADDITIVE.search(c) and not is_identifier(c)}
     measures = [c for c in columns if c in cand]
-    if n_lim and len(rows) == n_lim and len(rows) > 1 and measures:
+    if n_lim and len(rows) == n_lim and len(rows) > 1:
+        # a cut-off ranking: the totals behind it; a cut-off list ("List the superheroes"): how many there are in all
         inner_q = tree.copy()
         inner_q.set("limit", None)
         inner_q.set("order", None)
-        sums = ", ".join(f'sum(t."{c.replace(chr(34), chr(34) * 2)}") AS "s{i}"' for i, c in enumerate(measures))
-        probe = f"SELECT count(*) AS n, {sums} FROM ({inner_q.sql(dialect='postgres')}) AS t"
+        sums = "".join(f', sum(t."{c.replace(chr(34), chr(34) * 2)}") AS "s{i}"' for i, c in enumerate(measures))
+        probe = f"SELECT count(*) AS n{sums} FROM ({inner_q.sql(dialect='postgres')}) AS t"
         v = validate_sql(probe, d.catalog.column_map(), max_rows=d.max_rows, allowed_schema=d.catalog.schema)
         if v.ok:
             try:
@@ -456,6 +461,7 @@ async def insight_context(sql_text: str, columns: list[str], rows: list[list[Any
 
 
 class AnalystState(TypedDict, total=False):
+    messages: Annotated[list[AnyMessage], add_messages]   # the chat thread (services/memory.py): one Q + A pair per turn
     analysis_id: str
     question: str            # what the user typed
     standalone: str          # the question the agent answers (rewritten follow-up, or the same)
@@ -484,6 +490,15 @@ class AnalystState(TypedDict, total=False):
     answer_type: str             # answer | why | vague | not_in_data (services/question_type.py)
     notice: str | None           # shown above the answer (e.g. "the data doesn't record why")
     suggestions: list[str]       # questions the user can pick (vague questions, reasons the data doesn't hold)
+    redo: str | None             # the user re-asked an earlier turn: what it answered, so this answer differs
+
+
+TURN_STATE = [k for k in AnalystState.__annotations__ if k != "messages"]
+
+
+def turn_input(analysis_id: str, question: str, **extra: Any) -> dict[str, Any]:
+    """A new turn on a checkpointed thread: every per-turn key is reset (the thread keeps only its messages)."""
+    return {**dict.fromkeys(TURN_STATE), "analysis_id": analysis_id, "question": question, **extra}
 
 
 @dataclass
@@ -622,6 +637,11 @@ def build_graph(d: Deps) -> StateGraph:
             return upd
         qt = classify(state["question"], upd["standalone"], d.catalog, upd.get("context") or state.get("context"),
                       follow_up=upd.get("kind") == "follow_up", examples=d.examples)
+        if qt.kind == "redo":
+            # asking an earlier turn again means its answer wasn't what the user wanted: answer differently, never refuse
+            prev = next((c for c in upd.get("context") or [] if c["turn"] == qt.turn), None)
+            note = prompts.redo_note(prev) if prev else None
+            return {**upd, "answer_type": "answer", "redo": note, "_summary": f"{upd.get('_summary', '')} · asks turn {qt.turn} again".strip(" ·")}
         if qt.kind == "vague":
             return {**upd, "outcome": "needs_clarification", "error_code": "vague", "answer_type": "vague",
                     "draft": {"clarification": vague_message(qt.reason)}, "suggestions": qt.options, "_summary": f"Vague: {qt.reason}"}
@@ -631,12 +651,16 @@ def build_graph(d: Deps) -> StateGraph:
             return {**upd, "outcome": "needs_clarification", "error_code": "not_in_data", "answer_type": "not_in_data",
                     "draft": {"clarification": msg}, "suggestions": qt.options, "_summary": f"Reason not recorded: {qt.reason}"}
         if qt.kind == "why":
+            if not WHY_Q.search(upd["standalone"]):
+                # seen live: "can i know how it generates the most revenue?" became "What is the total revenue ...?",
+                # and the agent answered the total alone; the user's own words keep it a why-question
+                upd = {**upd, "standalone": f"{upd['standalone'].rstrip(' ?.')}: why or how? (the user asked: \"{state['question'].strip()[:200]}\")"}
             return {**upd, "answer_type": "why", "notice": WHY_NOTE, "_summary": f"{upd.get('_summary', '')} · why-question".strip(" ·")}
         return {**upd, "answer_type": "answer"}
 
     @node("contextualize")
     async def contextualize(state: AnalystState) -> dict:
-        ctx = state.get("context") or []
+        ctx = state.get("context") or memory_context(state.get("messages") or [])
         base = {"steps": [], "attempts": [], "queries": 0, "warned": [], "checks": [], "started": time.monotonic(),
                 "standalone": state["question"], "kind": "question"}
         refusal = unsafe_request(state["question"])
@@ -666,6 +690,19 @@ def build_graph(d: Deps) -> StateGraph:
         focus = f.refers_to_turn if f.refers_to_turn in turns else None
         if is_follow and focus is None:
             focus = (prev or ctx[-1])["turn"]
+        latest = ctx[-1]
+        picked = next((c for c in ctx if c["turn"] == focus), None)
+        bare = not content_words(state["question"])
+        if is_follow and focus != latest["turn"] and (bare or (mentions_turn(state["question"], latest)
+                                                               and not mentions_turn(state["question"], picked))):
+            # a bare "list them out" means the LAST answer's things; seen live: right after "750 superheroes" the model
+            # pointed it at turn 1 (Spider-Man's powers). Rewrite it again against the latest turn only.
+            res = await d.llm.complete_structured(prompts.follow_up_messages(state["question"], [latest], "refers to the latest turn"),
+                                                  FollowUp, name="contextualize")
+            await _usage(state["analysis_id"], res)
+            if len(res.output.standalone_question.strip()) >= 3:
+                standalone = res.output.standalone_question.strip()
+            focus, f = latest["turn"], res.output
         if is_follow:
             # the rewrite still says "them" / "it" without naming the earlier answer: code names it (seen live: "... list
             # out the top 5 famous songs from them?" while turn 1 had answered Iron Maiden)
@@ -689,7 +726,12 @@ def build_graph(d: Deps) -> StateGraph:
 
     @node("revisualize")
     async def revisualize(state: AnalystState) -> dict:
-        prev = state["context"][-1]
+        prev = dict(state["context"][-1])
+        if prev.get("analysis_id") and len(prev.get("rows") or []) < (prev.get("row_count") or 0):
+            async with session_scope() as s:     # memory keeps a few rows; the redraw uses the full stored result
+                old = await s.get(Analysis, prev["analysis_id"])
+                if old is not None and old.rows:
+                    prev["rows"] = old.rows
         chart = choose_chart(prev["columns"], prev["types"], prev["rows"], prev["question"], prefer=state.get("chart_request"))
         ok = "requested_unavailable" not in chart
         note = (f"Same data as the previous answer, now shown as a {chart['type'].replace('_', ' ')} chart."
@@ -710,7 +752,7 @@ def build_graph(d: Deps) -> StateGraph:
         n = len(state["steps"]) + 1
         msgs = prompts.agent_messages(state["standalone"], state["catalog_text"], d.catalog.schema, d.data_facts, state["steps"],
                                       state.get("context"), title=d.title, notes=d.notes, focus=state.get("focus"),
-                                      why=state.get("answer_type") == "why")
+                                      why=state.get("answer_type") == "why", redo=state.get("redo"))
         res = await d.sql_llm.complete_structured(msgs, AgentStep, name="agent_step",
                                                   on_delta=streamer(state["analysis_id"], "thought", "plan", n))
         await _usage(state["analysis_id"], res)
@@ -792,6 +834,11 @@ def build_graph(d: Deps) -> StateGraph:
                                     f"(e.g. {', '.join(map(str, r.rows[0]))[:80]} appears more than once).",
                                     "Use SELECT DISTINCT, or GROUP BY, so each answer appears once."))
             measures = [i for i, t in enumerate(r.types) if t in ("int", "float", "numeric") and not is_identifier(r.columns[i])]
+            if (LIST_REQ.search(state["standalone"]) and len(r.rows) == 1 and len(r.columns) == 1
+                    and r.types[0] in ("int", "float", "numeric")):
+                # seen live: "List the superheroes" answered with COUNT(*) = 750, twice
+                checks.append(Check("count_not_list", "warning", "The question asks to list the items, but the result is a single number.",
+                                    "Return the items themselves (their names, one row each, ordered); the row count shows how many."))
             if len(r.rows) > 1 and not measures and RANKING.search(state["standalone"]):
                 # seen live: "which products were cancelled most often?" returned names only, and the summary then
                 # invented "cancelled 10 times each" (10 was the number of rows)
@@ -893,7 +940,11 @@ def build_graph(d: Deps) -> StateGraph:
             executed = any(s["action"] == "run_query" and s["status"] in ("ok", "warning", "empty", "confirmed_absent")
                            for s in state["steps"])
             refused = any(s["action"] == "not_in_data" for s in state["steps"])
-            if ran_query and not executed and not refused:
+            if state.get("redo") and not executed and not refused:
+                # seen live: "list them out" asked again was refused as "already answered"; a repeat is never missing data
+                step.update(observation="Not accepted: this question was answered from the data in an earlier turn, so the data "
+                                        "holds it. The user asked again: run the query and answer it.", status="failed")
+            elif ran_query and not executed and not refused:
                 # seen live: ten rejected `c.name` queries, then "customer 14646 does not exist" (it does). Rejections are
                 # mistakes in the SQL, not evidence about the data: one refusal, then the agent may insist.
                 step.update(observation="Not accepted: no query has run successfully yet, so nothing shows the data is missing. "
@@ -977,7 +1028,9 @@ def build_graph(d: Deps) -> StateGraph:
                                          [], "computed")
         for cav in (i for i in insights if i["caveat"]):
             # an incomplete month must never read as a drop: the caveat is stated even if the model left it out
-            if not PARTIAL_WORDS.search(summary + " ".join(findings)) and cav["text"] not in summary:
+            said = summary + " ".join(findings)
+            stated = (fmt(cav["numbers"][1]) in said) if cav["kind"] == "cut_off" else bool(PARTIAL_WORDS.search(said))
+            if not stated and cav["text"] not in summary:
                 summary = f"{summary} {cav['text']}"
         tie = r.get("tie")
         if tie and "tie" not in summary.lower():
