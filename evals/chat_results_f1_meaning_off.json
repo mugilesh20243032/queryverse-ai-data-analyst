@@ -1,0 +1,311 @@
+{
+ "meta": {
+  "date": "2026-12-15 14:27 UTC",
+  "label": "f1_meaning_off",
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "turns": 8,
+  "conversations": 3,
+  "follow_up_detection": 100.0,
+  "follow_up_recall": 100.0,
+  "standalone_kept_standalone": 100.0,
+  "follow_up_answer_accuracy": 0.0,
+  "standalone_answer_accuracy": 66.7,
+  "not_in_data_honesty": null,
+  "turn_accuracy": 50.0,
+  "conversations_all_correct": 0.0,
+  "asked_on_clear_turns": 0.0,
+  "asked_on_ambiguous_turns": 100.0,
+  "median_latency_s": 7.3
+ },
+ "rows": [
+  {
+   "conv": "F1",
+   "turn": 1,
+   "q": "until which year the data is present?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT MAX(year) AS latest_year FROM bird_formula_1.races LIMIT 500",
+   "rows_head": [
+    [
+     2017
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The data is present until 2017.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 7.3,
+   "tokens": 3273
+  },
+  {
+   "conv": "F1",
+   "turn": 2,
+   "q": "alright so list out only top three champions",
+   "follow": null,
+   "treated_follow_up": true,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": null,
+   "context_turns": [
+    2
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH top_champions AS (SELECT driver_id, COUNT(*) AS wins, COUNT(*) AS total_wins FROM bird_formula_1.driver_standings WHERE position = 1 GROUP BY driver_id ORDER BY total_wins DESC LIMIT 3) SELECT d.forename, d.surname, tc.total_wins FROM bird_formula_1.drivers AS d JOIN top_champions AS tc ON d.driver_id = tc.driver_id LIMIT 500",
+   "rows_head": [
+    [
+     "Lewis",
+     "Hamilton",
+     64
+    ],
+    [
+     "Michael",
+     "Schumacher",
+     121
+    ],
+    [
+     "Alain",
+     "Prost",
+     79
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The top three champions based on total wins are Michael Schumacher, Lewis Hamilton, and Alain Prost. Schumacher has the highest total wins with 121, while Lewis Hamilton has the lowest with 64. The total number of wins across all drivers is 264.",
+   "error": null,
+   "asked": true,
+   "ambiguous": true,
+   "question_asked": "Do you mean this as a new question, or only for the answer to turn 1?",
+   "picked": "Alright so list out only top three champions",
+   "latency_s": 9.3,
+   "tokens": 7067
+  },
+  {
+   "conv": "F1",
+   "turn": 3,
+   "q": "i meant drivers not a team",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": "List the top three drivers based on total wins.",
+   "context_turns": [
+    3
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH top_drivers AS (SELECT d.forename, d.surname, COUNT(*) AS total_wins FROM bird_formula_1.driver_standings AS ds JOIN bird_formula_1.drivers AS d ON ds.driver_id = d.driver_id GROUP BY d.driver_id ORDER BY total_wins DESC LIMIT 3) SELECT * FROM top_drivers LIMIT 500",
+   "rows_head": [
+    [
+     "Michael",
+     "Schumacher",
+     312
+    ],
+    [
+     "Jenson",
+     "Button",
+     310
+    ],
+    [
+     "Rubens",
+     "Barrichello",
+     308
+    ]
+   ],
+   "row_count": 3,
+   "summary": "The top three drivers based on total wins are Michael Schumacher, Jenson Button, and Rubens Barrichello. Schumacher has the highest total wins with 312, followed by Button with 310 and Barrichello with 308. The total number of wins shown is 930.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 8.8,
+   "tokens": 5056
+  },
+  {
+   "conv": "F1",
+   "turn": 4,
+   "q": "list out all the drivers name",
+   "follow": null,
+   "treated_follow_up": true,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [
+    5
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT DISTINCT drivers.forename, drivers.surname FROM bird_formula_1.drivers LIMIT 500",
+   "rows_head": [
+    [
+     "Carlo",
+     "Abate"
+    ],
+    [
+     "Peter",
+     "Whitehead"
+    ],
+    [
+     "Damon",
+     "Hill"
+    ]
+   ],
+   "row_count": 500,
+   "summary": "The query returned 500 distinct driver names from the bird_formula_1.drivers table. The list includes drivers like Carlo Abate, Peter Whitehead, Damon Hill, and many others. The row limit of 500 was applied, so the full list of 840 drivers was not shown.",
+   "error": null,
+   "asked": true,
+   "ambiguous": true,
+   "question_asked": "Do you mean this as a new question, or only for the answer to turn 4?",
+   "picked": "List out all the drivers name",
+   "latency_s": 6.1,
+   "tokens": 3710
+  },
+  {
+   "conv": "F2",
+   "turn": 1,
+   "q": "Which driver has won the most races?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "WITH driver_wins AS (SELECT driver_id, COUNT(*) AS wins FROM bird_formula_1.driver_standings GROUP BY driver_id ORDER BY wins DESC LIMIT 1) SELECT driver_id, wins FROM driver_wins LIMIT 500",
+   "rows_head": [
+    [
+     30,
+     312
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The driver who has won the most races is driver_id 30, with 312 wins.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 5.2,
+   "tokens": 3613
+  },
+  {
+   "conv": "F2",
+   "turn": 2,
+   "q": "How many races were held in 2009?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many races were held in 2009?",
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT COUNT(*) FROM bird_formula_1.races WHERE year = 2009 LIMIT 500",
+   "rows_head": [
+    [
+     17
+    ]
+   ],
+   "row_count": 1,
+   "summary": "17.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 5.7,
+   "tokens": 4115
+  },
+  {
+   "conv": "F3",
+   "turn": 1,
+   "q": "Which constructor has the most race wins?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT constructor_name, SUM(wins) AS total_wins FROM (SELECT c.name AS constructor_name, cs.wins FROM bird_formula_1.constructors AS c JOIN bird_formula_1.constructor_standings AS cs ON c.constructor_id = cs.constructor_id) AS subquery GROUP BY constructor_name ORDER BY total_wins DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Ferrari",
+     1725.0
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The constructor with the most race wins is Ferrari, with a total of 1,725 wins.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 5.7,
+   "tokens": 3508
+  },
+  {
+   "conv": "F3",
+   "turn": 2,
+   "q": "list out the drivers who won races for them",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "failed",
+   "error_code": "budget_exhausted",
+   "correct": false,
+   "understood": "List the drivers who won races for Ferrari.",
+   "context_turns": [
+    1
+   ],
+   "answer_type": null,
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Stopped after 13 steps (the query budget was reached) without a confirmed answer.",
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 51.1,
+   "tokens": 37526
+  }
+ ]
+}

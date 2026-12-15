@@ -31,6 +31,11 @@ class Settings(CommonSettings):
     agent_time_budget_s: float = 180.0
     # chart agent: the model picks the chart from the valid options code lists (off: code alone decides)
     chart_agent: bool = False   # measured: the model agreed with the rules on 30/30 eval charts (evals/chart_results_after_agent.md)
+    # meaning check: after the code checks pass, the model compares the question with a code-built description of the query
+    # (services/sql_meaning.py); a mismatch gets one repair, a question with two meanings is put to the user.
+    # Off: measured with qwen2.5-coder:3b it called 47% of correct answers wrong (turn accuracy 93.3% -> 65.0%,
+    # evals/chat_results_meaning_on.md). Try it again with a stronger model.
+    meaning_check: bool = False
     # admin login (browser). Seeded once into the users table on first start; change ADMIN_PASSWORD for anything non-local.
     admin_username: str = "admin"
     admin_password: SecretStr = SecretStr("password")

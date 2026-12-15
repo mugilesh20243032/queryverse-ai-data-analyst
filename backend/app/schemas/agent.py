@@ -29,6 +29,18 @@ class FollowUp(BaseModel):
     standalone_question: str = Field(max_length=600, description="The new message rewritten as a complete question on its own")
 
 
+class MeaningCheck(BaseModel):
+    thought: str = Field(default="", max_length=500, description="Compare what the question asks with what the query returns")
+    verdict: Literal["matches", "mismatch", "ambiguous"] = Field(
+        description="matches: the query answers the question; mismatch: it answers something else; "
+                    "ambiguous: the question itself has two or more reasonable meanings in this data")
+    problem: str = Field(default="", max_length=300, description="mismatch/ambiguous: what differs, in one sentence")
+    fix_hint: str = Field(default="", max_length=300, description="mismatch: what the query must change")
+    question_for_user: str = Field(default="", max_length=200, description="ambiguous: one short question that lets the user choose")
+    readings: list[str] = Field(default_factory=list, max_length=3,
+                                description="ambiguous: 2-3 complete questions, one per meaning, the most likely first")
+
+
 class ChartPick(BaseModel):
     thought: str = Field(default="", max_length=400)
     chart: str = Field(max_length=20)

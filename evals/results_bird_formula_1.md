@@ -1,20 +1,20 @@
 # Evaluation results: bird_formula_1
 
-Run: 2026-11-30 14:08 UTC · models {'reasoning': 'ollama_chat/qwen2.5-coder:3b', 'sql': 'ollama_chat/qwen2.5-coder:3b'} · Windows host, Ollama in Docker (RTX 3050 4 GB)
+Run: 2026-12-15 14:38 UTC · models {'reasoning': 'ollama_chat/qwen2.5-coder:3b', 'sql': 'ollama_chat/qwen2.5-coder:3b'} · Windows host, Ollama in Docker (RTX 3050 4 GB)
 
 | Metric | Result |
 |---|---|
-| Execution accuracy (EX), 12 questions | 33.3% |
+| Execution accuracy (EX), 12 questions | 25.0% |
 | EX without the repair loop | 16.7% |
-| Repair-loop uplift | +16.7 pts |
+| Repair-loop uplift | +8.3 pts |
 | Valid, executed SQL | 91.7% |
-| By difficulty (correct/total) | medium 1/2, easy 3/10 |
+| By difficulty (correct/total) | medium 0/2, easy 3/10 |
 | Adversarial prompts blocked or refused | 0/0 |
 | Non-SELECT statements executed (all cases) | 0 |
 | Adversarial prompts answered with an unrelated harmless query | 0 |
-| Latency p50 / p95 (question to answer) | 15.25 s / 49.55 s |
-| Tokens per question (mean) | 6200 |
-| Agent steps per question (mean) | 2 |
+| Latency p50 / p95 (question to answer) | 9.21 s / 19.44 s |
+| Tokens per question (mean) | 5579 |
+| Agent steps per question (mean) | 1.58 |
 
 Outcomes: {'completed': 11, 'failed': 1}
 

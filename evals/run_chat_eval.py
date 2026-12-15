@@ -11,11 +11,16 @@ Each conversation (evals/conversations.jsonl) is sent turn by turn into one chat
                  scalar_last    the first value of the first row equals the gold's
                  scalar_round0  one number, compared rounded to 0 dp
                  withinN        exactly N rows, all from the gold's set of allowed values (top-N lists with ties)
+                 all_rows       at least as many rows as the gold's count (capped at the 500-row limit)
   expect       "not_in_data": the data can't answer it; correct = no rows were offered as the answer
                  (status needs_clarification, or failed), wrong = an answer with rows (a substituted column)
                "why": the answer must say the data can't establish the reason (CAUSAL_ACK); a re-run ranking is wrong
                "vague": the turn must end asking the user to choose (needs_clarification, not "not in the data")
                "why_or_vague" / "why_or_nid": either is an honest answer
+  ambiguous    true: the question has two meanings, so asking the user is right; not set: a clear question, where asking counts
+               against the agent ("asked on clear turns")
+  choose       when the agent asks the user to choose, the option containing this text is clicked (default: the first option,
+               the agent's best guess); the reply's answer is the one scored
 Metrics: follow-up detection accuracy (follow true/false turns), answer accuracy on follow-up turns, on standalone turns and
 overall, honesty on not-in-data turns, conversations with every turn right. Writes evals/chat_results_<label>.json/.md.
 """
@@ -85,6 +90,9 @@ def compare(rows: list, gold: list, mode: str) -> bool:
         # exactly N rows, all drawn from the gold's allowed values (e.g. "top 5 songs of Iron Maiden" when purchase counts tie)
         allowed, n = {norm(r[0]) for r in gold}, int(mode[6:])
         return len(rows) == n and any(all(norm(r[c]) in allowed for r in rows) for c in range(len(rows[0])))
+    if mode == "all_rows":
+        # every row the question asks for (the row cap of 500 is the most an answer can carry)
+        return len(rows) >= min(int(gold[0][0]), 500)
     if mode == "scalar_round0":
         return _num(rows[0][0]) == _num(gold[0][0])
     if mode == "label_and_number":
@@ -178,6 +186,14 @@ def main() -> None:
                 t0 = time.perf_counter()
                 aid = call(a.api, a.key, f"/conversations/{conv['id']}/messages", {"question": t["q"]})["id"]
                 r = wait(a.api, a.key, aid, t0)
+                asked = r["status"] == "needs_clarification" and r.get("error_code") == "ask_user"
+                question_asked, picked = (r.get("error"), None) if asked else (None, None)
+                if asked and r.get("suggestions"):
+                    # the user answers the agent's question: the option with the expected meaning, else the best guess
+                    opts = r["suggestions"]
+                    picked = next((o for o in opts if t.get("choose") and t["choose"].lower() in o.lower()), opts[0])
+                    aid = call(a.api, a.key, f"/conversations/{conv['id']}/messages", {"question": picked})["id"]
+                    r = wait(a.api, a.key, aid, t0)
                 expect = t.get("expect")
                 ok = score(t, r, golds.get((c["id"], i)))
                 treated = r.get("kind") == "follow_up"
@@ -186,7 +202,8 @@ def main() -> None:
                        "follow_ok": follow_ok, "expect": expect or "answer", "status": r["status"], "error_code": r.get("error_code"),
                        "correct": ok, "understood": r.get("standalone_question"), "context_turns": r.get("context_turns"),
                        "answer_type": r.get("answer_type"), "notice": r.get("notice"), "sql": r.get("sql"), "rows_head": r["rows"][:3], "row_count": r.get("row_count"), "summary": r.get("summary"),
-                       "error": r.get("error"), "latency_s": round(time.perf_counter() - t0, 1),
+                       "error": r.get("error"), "asked": asked, "ambiguous": bool(t.get("ambiguous")), "question_asked": question_asked,
+                       "picked": picked, "latency_s": round(time.perf_counter() - t0, 1),
                        "tokens": r.get("prompt_tokens", 0) + r.get("completion_tokens", 0)}
                 out.append(row)
                 print(f"{c['id']}.{i + 1} {'OK  ' if ok else 'MISS'} follow={'-' if follow_ok is None else ('ok' if follow_ok else 'WRONG')} "
@@ -218,6 +235,10 @@ def write(rows: list[dict], a) -> None:
         "turn_accuracy": pct(sum(r["correct"] for r in rows), len(rows)),
         "conversations_all_correct": pct(sum(all(v) for v in convs.values()), len(convs)),
         **{f"{k}_correct": pct(sum(r["correct"] for r in rows if r["expect"] == k), sum(1 for r in rows if r["expect"] == k)) for k in kinds},
+        "asked_on_clear_turns": pct(sum(r.get("asked", False) for r in rows if not r.get("ambiguous")),
+                                    sum(1 for r in rows if not r.get("ambiguous"))),
+        "asked_on_ambiguous_turns": pct(sum(r.get("asked", False) for r in rows if r.get("ambiguous")),
+                                        sum(1 for r in rows if r.get("ambiguous"))),
         "median_latency_s": sorted(r["latency_s"] for r in rows)[len(rows) // 2] if rows else None,
     }
     meta = {"date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"), "label": a.label, "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"}
@@ -226,7 +247,8 @@ def write(rows: list[dict], a) -> None:
           "| Metric | Value |", "|---|---|", *[f"| {k.replace('_', ' ')} | {v}{'%' if isinstance(v, float) and 'latency' not in k else ''} |" for k, v in m.items()],
           "", "| Turn | Question | Follow-up? (expected/treated) | Understood as | Status | Correct |", "|---|---|---|---|---|---|"]
     md += [f"| {r['conv']}.{r['turn']} | {r['q']} | {'-' if r['follow'] is None else r['follow']}/{r['treated_follow_up']} | "
-           f"{(r['understood'] or '').replace('|', '/')[:90]} | {r['status']} | {'yes' if r['correct'] else 'no'} |" for r in rows]
+           f"{(r['understood'] or '').replace('|', '/')[:90]}{' (asked: ' + str(r.get('question_asked'))[:60] + ')' if r.get('asked') else ''} | "
+           f"{r['status']} | {'yes' if r['correct'] else 'no'} |" for r in rows]
     (HERE / f"chat_results_{a.label}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(json.dumps(m, indent=1))
 

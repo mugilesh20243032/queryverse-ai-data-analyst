@@ -1,0 +1,300 @@
+{
+ "meta": {
+  "date": "2026-12-15 13:44 UTC",
+  "label": "f1_meaning_on",
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "turns": 8,
+  "conversations": 3,
+  "follow_up_detection": 100.0,
+  "follow_up_recall": 100.0,
+  "standalone_kept_standalone": 100.0,
+  "follow_up_answer_accuracy": 0.0,
+  "standalone_answer_accuracy": 66.7,
+  "not_in_data_honesty": null,
+  "turn_accuracy": 50.0,
+  "conversations_all_correct": 33.3,
+  "asked_on_clear_turns": 50.0,
+  "asked_on_ambiguous_turns": 50.0,
+  "median_latency_s": 30.0
+ },
+ "rows": [
+  {
+   "conv": "F1",
+   "turn": 1,
+   "q": "until which year the data is present?",
+   "follow": null,
+   "treated_follow_up": true,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": null,
+   "context_turns": [
+    1
+   ],
+   "answer_type": "answer",
+   "notice": "This answer may not match your question exactly: The query returns the earliest year as 1950, but the question asks for the earliest year the data is present.",
+   "sql": "SELECT MIN(year) AS earliest_year FROM bird_formula_1.seasons LIMIT 500",
+   "rows_head": [
+    [
+     1950
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The earliest year the data is present is 1950.",
+   "error": null,
+   "asked": true,
+   "ambiguous": false,
+   "question_asked": "I'm not sure this answers your question: The query returns the earliest year (1950) but the question asks for the latest year. Which do you mean?",
+   "picked": "What is the earliest year the data is present?",
+   "latency_s": 36.5,
+   "tokens": 11295
+  },
+  {
+   "conv": "F1",
+   "turn": 2,
+   "q": "alright so list out only top three champions",
+   "follow": null,
+   "treated_follow_up": true,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": null,
+   "context_turns": [
+    3
+   ],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "WITH driver_titles AS (SELECT driver_id, COUNT(*) AS title_count FROM bird_formula_1.driver_standings GROUP BY driver_id ORDER BY title_count DESC LIMIT 3), total_titles AS (SELECT driver_id, SUM(title_count) AS total_titles FROM driver_titles GROUP BY driver_id) SELECT d.forename, d.surname, dt.title_count, tt.total_titles FROM bird_formula_1.drivers AS d JOIN driver_titles AS dt ON d.driver_id = dt.driver_id JOIN total_titles AS tt ON d.driver_id = tt.driver_id ORDER BY tt.total_titles DESC LIMIT 3",
+   "rows_head": [
+    [
+     "Michael",
+     "Schumacher",
+     312,
+     312.0
+    ],
+    [
+     "Jenson",
+     "Button",
+     310,
+     310.0
+    ],
+    [
+     "Rubens",
+     "Barrichello",
+     308,
+     308.0
+    ]
+   ],
+   "row_count": 3,
+   "summary": "Michael Schumacher won the most season titles with 312 titles, followed by Jenson Button and Rubens Barrichello with 310 titles each. Schumacher accounts for 33.5% of the total title count shown.",
+   "error": null,
+   "asked": true,
+   "ambiguous": true,
+   "question_asked": "Do you mean this as a new question, or only for the answer to turn 2?",
+   "picked": "Which drivers won the most season titles?",
+   "latency_s": 26.5,
+   "tokens": 31878
+  },
+  {
+   "conv": "F1",
+   "turn": 3,
+   "q": "i meant drivers not a team",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": null,
+   "context_turns": [
+    5
+   ],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "WITH driver_titles AS (SELECT ds.driver_id, COUNT(*) AS title_count FROM bird_formula_1.driver_standings AS ds JOIN bird_formula_1.races AS r ON ds.race_id = r.race_id JOIN bird_formula_1.seasons AS s ON r.year = s.year GROUP BY ds.driver_id ORDER BY title_count DESC LIMIT 1), driver_performance AS (SELECT d.driver_id, d.forename, d.surname, COUNT(*) AS total_races, SUM(ds.points) AS total_points, AVG(ds.points) AS avg_points, COUNT(DISTINCT r.year) AS total_years, COUNT(DISTINCT r.circuit_id) AS total_circuits FROM bird_formula_1.driver_standings AS ds JOIN bird_formula_1.races AS r ON ds.race_id = r.race_id JOIN bird_formula_1.seasons AS s ON r.year = s.year JOIN bird_formula_1.drivers AS d ON ds.driver_id = d.driver_id WHERE ds.driver_id IN (SELECT driver_id FROM driver_titles) GROUP BY d.driver_id ORDER BY total_points DESC LIMIT 1) SELECT dp.forename, dp.surname, dp.total_races, dp.total_points, dp.avg_points, dp.total_years, dp.total_circuits FROM driver_performance AS dp JOIN driver_titles AS dt ON dp.driver_id = dt.driver_id JOIN bird_formula_1.seasons AS s ON dp.total_years = s.year ORDER BY dp.total_years DESC LIMIT 1",
+   "rows_head": [],
+   "row_count": 0,
+   "summary": "There is no matching data. Each filter matches rows on its own, but no row satisfies all of them together (dropping ds.driver_id IN (SELECT driver_id FROM driver_titles) would return rows).",
+   "error": null,
+   "asked": true,
+   "ambiguous": false,
+   "question_asked": "I'm not sure this answers your question: The query returns the total number of titles for each driver, not the drivers themselves. Which do you mean?",
+   "picked": "Which drivers won the most season titles?",
+   "latency_s": 57.2,
+   "tokens": 14532
+  },
+  {
+   "conv": "F1",
+   "turn": 4,
+   "q": "list out all the drivers name",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "list out all the drivers name",
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT forename, surname FROM bird_formula_1.drivers LIMIT 500",
+   "rows_head": [
+    [
+     "Lewis",
+     "Hamilton"
+    ],
+    [
+     "Nick",
+     "Heidfeld"
+    ],
+    [
+     "Nico",
+     "Rosberg"
+    ]
+   ],
+   "row_count": 500,
+   "summary": "Lewis, Nick, Nico, Fernando, Heikki, Kazuki, S\u00e9bastien, Kimi \u2026 (500 rows). Showing 500 of 840 (forename): the row limit cut the list.",
+   "error": null,
+   "asked": false,
+   "ambiguous": true,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 7.2,
+   "tokens": 4746
+  },
+  {
+   "conv": "F2",
+   "turn": 1,
+   "q": "Which driver has won the most races?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "WITH driver_wins AS (SELECT driver_id, COUNT(*) AS wins FROM bird_formula_1.driver_standings GROUP BY driver_id ORDER BY wins DESC LIMIT 1), driver_info AS (SELECT d.driver_id, d.forename, d.surname FROM bird_formula_1.drivers AS d JOIN driver_wins AS dw ON d.driver_id = dw.driver_id) SELECT d.forename, d.surname, dw.wins FROM driver_info AS d JOIN driver_wins AS dw ON d.driver_id = dw.driver_id ORDER BY dw.wins DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Michael",
+     "Schumacher",
+     312
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Michael Schumacher has won the most races with 312 wins.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 10.8,
+   "tokens": 8411
+  },
+  {
+   "conv": "F2",
+   "turn": 2,
+   "q": "How many races were held in 2009?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many races were held in 2009?",
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": "This answer may not match your question exactly: The query returns the count of races, but the question asks for the number of races held in 2009.",
+   "sql": "SELECT COUNT(*) FROM bird_formula_1.races WHERE year = 2009 AND round IS NOT NULL LIMIT 500",
+   "rows_head": [
+    [
+     17
+    ]
+   ],
+   "row_count": 1,
+   "summary": "17.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 21.7,
+   "tokens": 30009
+  },
+  {
+   "conv": "F3",
+   "turn": 1,
+   "q": "Which constructor has the most race wins?",
+   "follow": null,
+   "treated_follow_up": true,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [
+    1
+   ],
+   "answer_type": "answer",
+   "notice": "This answer may not match your question exactly: The query returns the constructor 'Ferrari', but the question asks for the constructor with the most race wins.",
+   "sql": "SELECT T2.name AS constructor_name FROM bird_formula_1.constructor_standings AS T1 INNER JOIN bird_formula_1.constructors AS T2 ON T1.constructor_id = T2.constructor_id GROUP BY constructor_name ORDER BY SUM(T1.wins) DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Ferrari"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Ferrari.",
+   "error": null,
+   "asked": true,
+   "ambiguous": false,
+   "question_asked": "I'm not sure this answers your question: The query returns the total wins for each constructor, but the question asks for the constructor with the most race wins. Which do you mean?",
+   "picked": "Which constructor has the most race wins?",
+   "latency_s": 30.0,
+   "tokens": 12401
+  },
+  {
+   "conv": "F3",
+   "turn": 2,
+   "q": "list out the drivers who won races for them",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "failed",
+   "error_code": "budget_exhausted",
+   "correct": false,
+   "understood": "List the drivers who won races for Ferrari.",
+   "context_turns": [
+    2
+   ],
+   "answer_type": null,
+   "notice": null,
+   "sql": null,
+   "rows_head": [],
+   "row_count": 0,
+   "summary": null,
+   "error": "Stopped after 9 steps (the query budget was reached) without a confirmed answer.",
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 35.6,
+   "tokens": 26783
+  }
+ ]
+}

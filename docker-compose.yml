@@ -23,6 +23,7 @@ x-env: &env
   CHART_AGENT: ${CHART_AGENT:-false}
   MAX_QUERY_ATTEMPTS: ${MAX_QUERY_ATTEMPTS:-6}
   AGENT_TIME_BUDGET_S: ${AGENT_TIME_BUDGET_S:-180}
+  MEANING_CHECK: ${MEANING_CHECK:-false}
 
 services:
   analyst-migrate:

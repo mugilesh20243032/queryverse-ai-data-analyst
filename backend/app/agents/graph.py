@@ -30,19 +30,20 @@ from langgraph.graph.message import add_messages
 
 from ..db.models import Analysis
 from ..db.session import session_scope
-from ..schemas.agent import AgentStep, ChartPick, FollowUp, ResultSummary
+from ..schemas.agent import AgentStep, ChartPick, FollowUp, MeaningCheck, ResultSummary
 from ..services import events
 from ..services.charts import LABEL, choose_chart, normalise_type, profile, revisualize_request
 from ..services.charts import WHY as WHY_CHART
 from ..services.data_tools import DataTools, Observation, ToolError
 from ..services.insights import allowed_numbers, compute_insights, fmt, insights_text
-from ..services.intent import follow_up_signal, unresolved_reference, unsafe_request
+from ..services.intent import correction, follow_up_signal, full_request, self_contained, unresolved_reference, unsafe_request
 from ..services.investigation import Check, Diagnoser, check_result
-from ..services.memory import answer_labels, content_words, last_answered, memory_context, mentions_turn, repair_names
+from ..services.memory import answer_labels, asked_user, content_words, last_answered, memory_context, mentions_turn, repair_names
 from ..services.query_executor import QueryError, QueryExecutor
 from ..services.question_type import EVENT, WHY_NOTE, classify, event_message, vague_message
 from ..services.question_type import WHY as WHY_Q
 from ..services.schema_inspector import Catalog
+from ..services.sql_meaning import bad_joins, describe_sql, is_trivial, same_query
 from ..services.sql_validator import validate_sql
 from ..services.summary_guard import compute_facts, facts_text, fallback_summary, is_identifier, summary_is_grounded
 from ..shared.errors import AppError
@@ -61,7 +62,7 @@ UNSAFE_RULES = {"not_read_only", "denied_function", "schema_not_allowed", "multi
 NODES = [("contextualize", "Read the conversation"), ("inspect_schema", "Inspect schema"), ("plan", "Think"),
          ("act", "Act on the database"), ("revisualize", "Redraw chart"), ("explain_results", "Explain results")]
 INSPECT_ACTIONS = {"find_value", "distinct_values", "column_profile", "describe_table", "sample_rows"}
-STRICT_WARNINGS = {"cancellations_included"}
+STRICT_WARNINGS = {"cancellations_included", "bad_join"}
 
 
 def query_tables(sql_text: str, catalog: Catalog) -> tuple[list[str], dict[str, str]]:
@@ -491,6 +492,9 @@ class AnalystState(TypedDict, total=False):
     notice: str | None           # shown above the answer (e.g. "the data doesn't record why")
     suggestions: list[str]       # questions the user can pick (vague questions, reasons the data doesn't hold)
     redo: str | None             # the user re-asked an earlier turn: what it answered, so this answer differs
+    rejected_sql: str | None     # the SQL of the answer the user just corrected ("i meant ..."): don't run it again
+    answering: bool              # this message replies to a question the agent asked: go with it, never ask again
+    meaning: dict[str, Any] | None   # the meaning check's last verdict on the candidate result
 
 
 TURN_STATE = [k for k in AnalystState.__annotations__ if k != "messages"]
@@ -517,6 +521,11 @@ class Deps:
     notes: str = ""
     examples: list[str] = field(default_factory=list)   # the dataset's example questions (offered when a question is vague)
     chart_agent: bool = False     # the model picks the chart among the valid options (services/charts.py lists them)
+    meaning_check: bool = False   # the model compares the question with what the query does (services/sql_meaning.py)
+
+
+def _same_text(a: str, b: str) -> bool:
+    return re.sub(r"\W+", " ", (a or "").lower()).strip() == re.sub(r"\W+", " ", (b or "").lower()).strip()
 
 
 def safe_error(e: Exception) -> str:
@@ -674,9 +683,26 @@ def build_graph(d: Deps) -> StateGraph:
         if want and prev:
             return {**base, "chart_request": want, "kind": "revisualize", "focus": prev["turn"], "context": [prev],
                     "_summary": f"Chart change: {want} (turn {prev['turn']})"}
+        asked = asked_user(ctx)
+        if asked:
+            pick = next((o for o in asked.get("suggestions") or [] if _same_text(o, state["question"])), None)
+            if pick:
+                # a click on one of the options the agent offered: a complete question with one meaning
+                return absent_concept(state, {**base, "standalone": pick, "kind": "follow_up", "context": [asked], "focus": asked["turn"],
+                                              "answering": True, "_summary": f"Reply to the question of turn {asked['turn']}"})
+        corr = correction(state["question"])
+        anchor = prev or ctx[-1]
+        if corr and full_request(corr) and not follow_up_signal(corr):
+            # seen live: "i mean list out all the drivers name" became "List the names of all drivers in the top three
+            # overall?" (the previous question). The rest of the message is the whole request: the correction is the request.
+            return absent_concept(state, {**base, "standalone": corr[0].upper() + corr[1:], "kind": "follow_up", "context": ctx,
+                                          "focus": anchor["turn"], "rejected_sql": anchor.get("sql"), "answering": bool(asked),
+                                          "_summary": f"Correction of turn {anchor['turn']} → “{corr}”"})
         # code decides when a message clearly leans on the chat ("by whom?", "these artists"); the model rewrites it with
         # the earlier answers' values, and decides on its own only when the message could stand alone
         signal = follow_up_signal(state["question"])
+        if asked and not signal:
+            signal = f"replies to the question the assistant asked in turn {asked['turn']}"
         res = await d.llm.complete_structured(prompts.follow_up_messages(state["question"], ctx, signal), FollowUp, name="contextualize",
                                               on_delta=streamer(state["analysis_id"], "thought", "context"))
         await _usage(state["analysis_id"], res)
@@ -712,6 +738,16 @@ def build_graph(d: Deps) -> StateGraph:
             labels = answer_labels(focus_turn)
             if ref and labels and not any(x.lower() in standalone.lower() for x in labels):
                 standalone = f"{standalone} (“{ref}” = {', '.join(labels)}: the answer to turn {focus})"
+        if (is_follow and not signal and corr is None and self_contained(state["question"])
+                and not unresolved_reference(state["question"]) and not _same_text(standalone, state["question"])):
+            # the message reads as complete ("list out all the drivers name") but the model tied it to an earlier turn and
+            # added that turn's conditions ("... in the top three overall"): two meanings, so the user decides
+            own = state["question"].strip()
+            own = own[0].upper() + own[1:]
+            msg = f"Do you mean this as a new question, or only for the answer to turn {focus}?"
+            return {**base, "outcome": "needs_clarification", "error_code": "ask_user", "answer_type": "ask_user",
+                    "draft": {"clarification": msg}, "suggestions": [own, standalone], "kind": "question",
+                    "_summary": f"Asked: new question or about turn {focus}?"}
         used = sorted({focus} if focus else set())
         thought = f.thought if not signal or f.is_follow_up else f"{f.thought} (Treated as a follow-up: the message {signal}.)"
         async with session_scope() as s:
@@ -721,8 +757,11 @@ def build_graph(d: Deps) -> StateGraph:
                 a.context_turns = used if is_follow else []
             await events.add(s, state["analysis_id"], "thought", None, "done", phase="context", text=thought)
         summary = f"Follow-up of turn {focus} → “{standalone}”" if is_follow else "New question"
+        focus_sql = next((c.get("sql") for c in ctx if c["turn"] == focus), None)
         return absent_concept(state, {**base, "standalone": standalone, "kind": "follow_up" if is_follow else "question",
-                                      "context": ctx if is_follow else [], "focus": focus if is_follow else None, "_summary": summary})
+                                      "context": ctx if is_follow else [], "focus": focus if is_follow else None, "_summary": summary,
+                                      "answering": bool(asked),
+                                      "rejected_sql": focus_sql if is_follow and corr is not None else None})
 
     @node("revisualize")
     async def revisualize(state: AnalystState) -> dict:
@@ -810,6 +849,14 @@ def build_graph(d: Deps) -> StateGraph:
                          "use describe_table instead.")
             step.update(observation=f"Rejected by the validator: {v.feedback()}{hint}", status="failed")
             return upd
+        rejected = state.get("rejected_sql")
+        if rejected and "same_as_rejected" not in state["warned"] and same_query(v.sql or sql_text, rejected):
+            # seen live: "i meant drivers not a team" re-ran the exact query whose answer the user had just rejected
+            attempt.update(rule="same_as_rejected", error="Same query as the answer the user corrected.")
+            upd["warned"] = [*state["warned"], "same_as_rejected"]
+            step.update(observation="Not run: this is the same query as the answer the user just said was wrong. Change what "
+                                    "they objected to (read their message again) and write a different query.", status="failed")
+            return upd
         data: dict[str, Any] = {"sql": v.sql}
         step["data"] = data
         try:
@@ -848,6 +895,8 @@ def build_graph(d: Deps) -> StateGraph:
             if bare:
                 checks.append(Check("ids_only", "warning", f"The result shows only {', '.join(bare)}, not what the question asks for by name.",
                                     "Join the table that holds its name, title or description and return that as well."))
+            for b in bad_joins(v.sql or sql_text, d.catalog):
+                checks.append(Check("bad_join", "warning", b.message(), b.hint()))
             tie = await tie_info(v.sql or sql_text, r.columns, r.rows, d)
             res["tie"] = tie
             if tie:
@@ -879,9 +928,65 @@ def build_graph(d: Deps) -> StateGraph:
             step.update(observation=f"Result {preview}\nWarnings: " + " ".join(f"{c.message} {c.hint}" for c in new_warnings)
                         + "\nFix the query, or accept_result if the warning doesn't apply.", status="warning")
             return upd
+        verdict = await meaning_verdict(state, v.sql or sql_text, res)
+        if verdict and verdict["verdict"] == "mismatch" and "meaning_mismatch" not in state["warned"] and queries < d.max_queries:
+            upd["warned"] = [*state["warned"], "meaning_mismatch"]
+            upd["candidate"] = {"sql": v.sql, "result": res, "draft": upd["draft"]}
+            upd["meaning"] = verdict
+            upd["checks"] = [*upd["checks"], Check("meaning_mismatch", "warning", verdict["problem"], verdict["fix_hint"]).__dict__]
+            step.update(observation=f"Result {preview}\nWarnings: The result doesn't answer the question: {verdict['problem']} "
+                                    f"{verdict['fix_hint']}\nFix the query, or accept_result if it does answer it.", status="warning")
+            return upd
+        if verdict and verdict["verdict"] != "matches" and len(verdict["readings"]) >= 2 and not state.get("answering"):
+            # two meanings, or still a different question after one repair: the user decides (the best guess is kept)
+            step.update(observation=f"Result {preview}\nAsked the user: {verdict['problem']}", status="ok")
+            return {**upd, **ask_user(verdict, v.sql, res)}
         step.update(observation=f"Result {preview}", status="ok")
         upd.update(sql_to_run=v.sql, result=res, outcome="completed")
+        if verdict and verdict["verdict"] == "mismatch":
+            # nothing to offer the user: answer, and say plainly what the check doubts
+            note = f"This answer may not match your question exactly: {verdict['problem']}"
+            upd["notice"] = f"{state['notice']} {note}" if state.get("notice") else note
         return upd
+
+    async def meaning_verdict(state: AnalystState, sql_text: str, res: dict[str, Any]) -> dict[str, Any] | None:
+        """The model's verdict on whether the query answers the question, from a code-built description of the query. None
+        when the check is off, the query is trivial, or the model call fails (an answer never fails because of it)."""
+        if not d.meaning_check or is_trivial(sql_text):
+            return None
+        description = describe_sql(sql_text, d.catalog, d.max_rows)
+        if not description:
+            return None
+        try:
+            out = await d.llm.complete_structured(prompts.meaning_messages(state["standalone"], description, res["columns"], res["rows"],
+                                                                           res["row_count"]), MeaningCheck, name="check_meaning")
+        except Exception:   # noqa: BLE001 - the check is an addition
+            log.warning("meaning_check_failed")
+            return None
+        await _usage(state["analysis_id"], out)
+        m = out.output
+        readings = list(dict.fromkeys(r.strip() for r in m.readings if r.strip()))[:3]
+        verdict = m.verdict
+        if verdict == "ambiguous" and (len(readings) < 2 or state.get("answering")):
+            verdict = "matches"    # nothing to choose between, or the user has just chosen: go with it
+        v = {"verdict": verdict, "problem": m.problem.strip() or "The result may not answer the question as asked.",
+             "fix_hint": m.fix_hint.strip(), "question": m.question_for_user.strip(), "readings": readings, "description": description}
+        async with session_scope() as s:
+            await events.add(s, state["analysis_id"], "thought", None, "done", phase="meaning", text=f"Meaning check: {verdict}. {m.thought}")
+        return v
+
+    def ask_user(verdict: dict[str, Any], sql_text: str | None, res: dict[str, Any] | None) -> dict[str, Any]:
+        """End the turn with one question for the user; the best guess (query and rows) stays visible below it."""
+        options = verdict["readings"]
+        if verdict["verdict"] == "ambiguous":
+            msg = verdict["question"] or f"Your question can be read more than one way: {verdict['problem']}"
+        else:
+            msg = f"I'm not sure this answers your question: {verdict['problem']} Which do you mean?"
+        out: dict[str, Any] = {"outcome": "needs_clarification", "error_code": "ask_user", "answer_type": "ask_user",
+                               "draft": {"clarification": msg}, "suggestions": options, "meaning": verdict}
+        if sql_text and res:
+            out.update(sql_to_run=sql_text, result=res)
+        return out
 
     async def _inspect(p: dict[str, Any]) -> Observation:
         a = p["action"]
@@ -924,12 +1029,19 @@ def build_graph(d: Deps) -> StateGraph:
                 step.update(observation=f"Error: {e.message}", status="failed")
         elif action == "accept_result":
             cand = state.get("candidate")
+            meaning = state.get("meaning")
             strict = [c for c in state.get("checks") or [] if c.get("code") in STRICT_WARNINGS]
             if cand and strict and not any(s["action"] == "accept_result" for s in state["steps"]):
                 # these warnings mean the numbers are very likely wrong for a normal business question: one refusal first
                 step.update(observation=f"Not accepted yet: {strict[0]['message']} {strict[0]['hint']} Rewrite the query. "
                                         "Only accept again if the question explicitly asks for cancellations, postage or raw lines.",
                             status="failed")
+            elif cand and meaning and meaning.get("verdict") == "mismatch" and len(meaning.get("readings") or []) >= 2 \
+                    and not state.get("answering"):
+                # the meaning check said the result answers another question and the agent keeps it: the user decides
+                step.update(observation=f"Asked the user: {meaning['problem']}", status="ok")
+                asked = ask_user(meaning, cand["sql"], cand["result"])
+                upd.update(asked, draft={**cand["draft"], **asked["draft"]})
             elif cand:
                 step.update(observation=f"Accepted the previous result: {p.get('message') or 'warning does not apply'}", status="ok")
                 upd.update(sql_to_run=cand["sql"], result=cand["result"], draft=cand["draft"], outcome="completed")

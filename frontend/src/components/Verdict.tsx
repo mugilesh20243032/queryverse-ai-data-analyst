@@ -28,6 +28,9 @@ export function verdictOf(a: Analysis): Verdict | null {
     return { label: "Answered", tone: "ok", detail: "Answered directly from the data." };
   }
   if (a.status === "needs_clarification") {
+    if (a.error_code === "ask_user") {
+      return { label: "Needs your choice", tone: "info", detail: "The question can be read more than one way. Pick what you meant; the first option is the best guess." };
+    }
     if (a.answer_type === "vague" || a.error_code === "vague") {
       return { label: "Too vague: pick one", tone: "warn", detail: "The question doesn't say what to measure, so no query was run." };
     }
@@ -88,12 +91,16 @@ export function SuggestionChips({ a }: { a: Analysis }) {
   }
   return (
     <div>
-      <p className="mb-1.5 text-xs font-medium text-muted">{a.status === "completed" ? "Related questions" : "Try one of these instead"}</p>
+      <p className="mb-1.5 text-xs font-medium text-muted">
+        {a.status === "completed" ? "Related questions" : a.error_code === "ask_user" ? "Pick what you meant" : "Try one of these instead"}
+      </p>
       <div className="flex flex-wrap gap-1.5" data-testid="suggestions">
-        {items.map((s) => (
-          <button key={s} type="button" disabled={!!busy} onClick={() => void ask(s)}
+        {items.map((s, i) => (
+          <button key={s} type="button" disabled={!!busy} onClick={() => void ask(s)} data-best-guess={a.error_code === "ask_user" && i === 0 ? "" : undefined}
             className={cx("ring-focus rounded-full border hairline bg-surface/50 px-2.5 py-1 text-left text-xs text-muted transition-colors hover:border-accent/40 hover:text-ink disabled:opacity-60",
-              busy === s && "border-accent/40 text-ink")}>{s}</button>
+              busy === s && "border-accent/40 text-ink")}>
+            {s}{a.error_code === "ask_user" && i === 0 && <span className="ml-1.5 text-2xs text-accent">best guess</span>}
+          </button>
         ))}
       </div>
     </div>

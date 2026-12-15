@@ -32,7 +32,7 @@ def turn_memory(a: Analysis) -> dict[str, Any]:
     return {"analysis_id": a.id, "turn": a.turn, "question": a.question, "understood": a.standalone_question or a.question, "status": a.status,
             "kind": a.kind, "sql": a.sql, "columns": a.columns, "types": a.column_types, "rows": a.rows, "row_count": a.row_count,
             "truncated": a.truncated, "explanation": a.explanation, "summary": a.summary, "error": a.error,
-            "chart": (a.chart or {}).get("type")}
+            "error_code": a.error_code, "suggestions": list(a.suggestions or []), "chart": (a.chart or {}).get("type")}
 
 
 def _cell(v: Any, n: int = 48) -> str:
@@ -43,6 +43,12 @@ def _cell(v: Any, n: int = 48) -> str:
 def _clip(s: str | None, n: int) -> str:
     s = " ".join((s or "").split())
     return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def asked_user(context: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The previous turn, when it ended by asking the user to choose (the new message is the reply)."""
+    last = context[-1] if context else None
+    return last if last and last.get("status") == "needs_clarification" and last.get("error_code") == "ask_user" else None
 
 
 def last_answered(context: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -107,6 +113,9 @@ def repair_names(text: str, c: dict[str, Any] | None, limit: int = 10) -> str:
 def _outcome(c: dict[str, Any]) -> str:
     if c["status"] == "completed":
         return f"answered, {c.get('row_count', 0)} row(s)" if c.get("row_count") else "answered: no matching data"
+    if c["status"] == "needs_clarification" and c.get("error_code") == "ask_user":
+        opts = " | ".join(_clip(o, 120) for o in c.get("suggestions") or [])
+        return f"the assistant asked the user: {_clip(c.get('error'), 200)}" + (f" Options: {opts}" if opts else "")
     if c["status"] == "needs_clarification":
         return f"not answerable from the data: {_clip(c.get('error'), 160)}"
     return "failed, no answer"

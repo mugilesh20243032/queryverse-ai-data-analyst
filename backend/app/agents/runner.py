@@ -19,6 +19,7 @@ from ..schemas.agent import AnalysisPlan, AnalysisReport
 from ..services import events
 from ..services.memory import MEMORY_TURNS, memory_context, turn_messages
 from ..services.question_type import WHY, WHY_NOTE
+from ..services.sql_meaning import describe_sql
 from ..shared.logging import get_logger
 from ..shared.tracing import flush, graph_callbacks, run_span
 from . import prompts
@@ -159,7 +160,7 @@ class AnalysisRunner:
             a.total_ms = int((time.perf_counter() - t0) * 1000)
             # the outcome decides first (the agent may end in "not in the data" after a turn classified as a question)
             if outcome == "needs_clarification":
-                a.answer_type = "vague" if final.get("error_code") == "vague" else "not_in_data"
+                a.answer_type = {"vague": "vague", "ask_user": "ask_user"}.get(final.get("error_code") or "", "not_in_data")
             elif outcome == "completed":
                 a.answer_type = final.get("answer_type") if final.get("answer_type") in ("answer", "why") else "answer"
             else:
@@ -172,13 +173,20 @@ class AnalysisRunner:
                 a.row_count, a.truncated, a.query_ms = r.get("row_count", len(r["rows"])), r.get("truncated", False), r.get("duration_ms")
                 a.chart = r.get("chart") or {"type": "table", "alternatives": ["table"]}
                 a.summary, a.key_findings, a.summary_source = r.get("summary"), r.get("key_findings") or [], r.get("summary_source")
-                a.explanation = draft.get("explanation") or a.explanation
+                a.explanation = (draft.get("explanation") or a.explanation
+                                 or describe_sql(a.sql or "", self.deps.catalog, self.deps.max_rows) or None)
                 a.assumptions = draft.get("assumptions") or a.assumptions
                 if a.checks and r["rows"]:
                     a.checks = [c for c in a.checks if c.get("severity") == "warning"]   # warnings the agent accepted stay visible
             elif outcome == "needs_clarification":
                 a.error = draft.get("clarification") or "Please rephrase the question about the data."
                 a.error_code = final.get("error_code") or "needs_clarification"
+                if final.get("error_code") == "ask_user" and r.get("columns"):
+                    # the agent asked which meaning the user wants: its best guess stays visible under the question
+                    a.sql, a.columns, a.column_types, a.rows = final.get("sql_to_run"), r["columns"], r["types"], r["rows"]
+                    a.row_count, a.truncated, a.query_ms = r.get("row_count", len(r["rows"])), r.get("truncated", False), r.get("duration_ms")
+                    a.chart = {"type": "table", "alternatives": ["table"]}
+                    a.explanation = draft.get("explanation") or describe_sql(a.sql or "", self.deps.catalog, self.deps.max_rows) or None
             else:
                 last = (final.get("attempts") or [{}])[-1]
                 a.error = error or final.get("error") or MESSAGES.get(outcome)

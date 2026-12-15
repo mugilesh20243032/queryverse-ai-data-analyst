@@ -81,6 +81,7 @@ class Script:
         self.summary: dict = {"summary": "Germany and France lead.", "key_findings": ["finding"]}
         self.plan: dict = {"thought": "", "angles": []}
         self.report: dict = {"headline": "", "findings": []}
+        self.meaning: dict | list = {"thought": "It answers it.", "verdict": "matches"}   # a list: one verdict per call
 
     def __call__(self, messages, schema):
         self.calls.append(schema.__name__)
@@ -100,6 +101,10 @@ class Script:
             return self.plan
         if schema.__name__ == "AnalysisReport":
             return self.report
+        if schema.__name__ == "MeaningCheck":
+            if isinstance(self.meaning, list):
+                return self.meaning.pop(0) if len(self.meaning) > 1 else self.meaning[0]
+            return self.meaning
         if self.queue:
             return self.queue.pop(0)
         if "poem" in question:
@@ -114,7 +119,7 @@ def settings() -> Settings:
     return Settings(database_url=SecretStr(APP_DB), readonly_database_url=SecretStr(RO_DB), api_key=SecretStr(KEY),
                     rate_limit_per_minute=10_000, log_json=False, query_timeout_ms=2000, langfuse_host=None,
                     admin_username="admin", admin_password=SecretStr("password"), max_agent_steps=8, max_query_attempts=4,
-                    datasets="retail,mini,not_loaded_yet", chart_agent=False)
+                    datasets="retail,mini,not_loaded_yet", chart_agent=False, meaning_check=False)
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -64,6 +64,9 @@ For a follow-up, rewrite it as ONE complete question that makes sense without th
   there?" answered 750, "list them out" becomes "List the names of all superheroes."
 - "I mean ..." corrects the previous turn: keep its subject and apply the correction. After "List the superheroes"
   was answered with a count, "i mean their names" becomes "List the names of all superheroes."
+- If the assistant asked the user to choose ("the assistant asked the user: ... Options: ...") and the new message answers
+  it, rewrite the question the assistant asked about with the meaning the user chose. After "Do you mean champions by
+  season titles or by points?", "titles" becomes "Which drivers won the most season titles?".
 - Keep the user's meaning: don't add filters, metrics or limits they didn't ask for.
 - Copy names exactly as they appear in the values, character for character (accents included).
 Return JSON: thought (one sentence), is_follow_up, refers_to_turn (the turn number it depends on, 0 if none),
@@ -219,3 +222,31 @@ def report_messages(question: str, sections: list[dict[str, Any]], why: bool = F
     system = REPORT_SYSTEM + ("\nThe user asked WHY: present the measured factors that stand out, never as proven reasons." if why else "")
     return [{"role": "system", "content": system},
             {"role": "user", "content": wrap_untrusted("question", question, 1000) + "\n\n" + "\n\n".join(parts)}]
+
+
+MEANING_SYSTEM = """You check that a database query answers the user's question. You get the question, a description of the
+query that was built from its SQL by code (so it is exact: trust it about what the query does), and the first result rows.
+Compare WHAT the question asks for with WHAT the query returns:
+- the things listed: if the question asks for drivers, the result must show drivers (their names), not teams; customers, not
+  countries; songs, not albums;
+- the measure: "most titles" is not "most points"; "number of orders" is not "revenue";
+- the scope: "all" must not be cut to a top few; "in 2011" must be filtered on 2011; "top 3" must keep 3;
+- a join marked NOT A REAL RELATIONSHIP pairs unrelated rows: the result is wrong (mismatch).
+Answer:
+- matches: the query answers the question as asked (small differences in wording or extra helpful columns are fine);
+- mismatch: it answers a different question. Say what differs (problem) and what the query must change (fix_hint);
+- ambiguous: ONLY when the question itself has two or more reasonable meanings in this data and they give different
+  answers ("champions" = most season titles or most points? "best customer" = most revenue or most orders?). Then write
+  one short question for the user (question_for_user) and 2-3 readings: each a complete question with one meaning, the
+  most likely one first. A question that is clear is never ambiguous, even if the query got it wrong.
+Return JSON: thought (one sentence), verdict, problem, fix_hint, question_for_user, readings.
+""" + UNTRUSTED_GUARD
+
+
+def meaning_messages(question: str, description: str, columns: list[str], rows: list[list], row_count: int) -> list[dict]:
+    sample = json.dumps({"columns": columns, "first_rows": rows[:5], "row_count": row_count}, default=str)[:1200]
+    return [{"role": "system", "content": MEANING_SYSTEM},
+            {"role": "user", "content": f"Question:\n{wrap_untrusted('question', question, 1000)}\n\n"
+                                        f"What the query does (built from the SQL by code):\n"
+                                        f"{wrap_untrusted('query_description', description, 3000)}\n\n"
+                                        f"Result:\n{wrap_untrusted('result', sample, 1400)}"}]

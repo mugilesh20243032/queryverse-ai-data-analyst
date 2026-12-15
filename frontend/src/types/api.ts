@@ -13,7 +13,7 @@ export interface Chart {
   picked_by?: "agent" | "rules"; rule_choice?: ChartType;
 }
 
-export type AnswerType = "answer" | "why" | "vague" | "not_in_data" | "analysis";
+export type AnswerType = "answer" | "why" | "vague" | "not_in_data" | "analysis" | "ask_user";
 
 /** Computed in code from the result (shares, changes, ratios, incomplete periods): correct by construction. */
 export interface Insight { kind: string; text: string; numbers: number[]; how: string; caveat: boolean }

@@ -129,4 +129,20 @@ describe("answer verdicts", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Monthly revenue trend" }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith("c1", "Monthly revenue trend"));
   });
+
+  it("a question with two meanings asks the user, best guess first, and keeps the best guess visible", async () => {
+    const spy = vi.spyOn(api, "send").mockResolvedValue({ id: "a3" } as never);
+    const asked = { ...base, status: "needs_clarification" as const, error_code: "ask_user", answer_type: "ask_user" as const,
+      error: "Champions by season titles or by total points?",
+      suggestions: ["Which drivers won the most season titles?", "Which drivers scored the most points?"] };
+    expect(verdictOf(asked)?.label).toBe("Needs your choice");
+    wrap(<Results a={asked} />);
+    expect(screen.getByText("Pick what you meant")).toBeInTheDocument();
+    const chips = screen.getAllByRole("button", { name: /Which drivers/ });
+    expect(chips[0]).toHaveAttribute("data-best-guess");
+    expect(chips[0]).toHaveTextContent("best guess");
+    expect(chips[1]).not.toHaveAttribute("data-best-guess");
+    await userEvent.setup().click(chips[1]);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith("c1", "Which drivers scored the most points?"));   // the chip text, without its label
+  });
 });

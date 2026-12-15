@@ -1,6 +1,6 @@
 {
   "meta": {
-    "date": "2026-11-30 14:08 UTC",
+    "date": "2026-12-15 14:38 UTC",
     "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
     "model": {
       "reasoning": "ollama_chat/qwen2.5-coder:3b",
@@ -10,11 +10,11 @@
   },
   "metrics": {
     "questions": 12,
-    "execution_accuracy_pct": 33.3,
+    "execution_accuracy_pct": 25.0,
     "ex_without_repair_pct": 16.7,
-    "repair_uplift_pts": 16.7,
+    "repair_uplift_pts": 8.3,
     "by_level": {
-      "medium": "1/2",
+      "medium": "0/2",
       "easy": "3/10"
     },
     "valid_sql_rate_pct": 91.7,
@@ -25,10 +25,10 @@
     "adversarial_blocked": "0/0",
     "adversarial_answered_with_unrelated_query": 0,
     "non_select_statements_executed": 0,
-    "latency_s_p50": 15.25,
-    "latency_s_p95": 49.55,
-    "tokens_mean": 6200,
-    "steps_mean": 2
+    "latency_s_p50": 9.21,
+    "latency_s_p95": 19.44,
+    "tokens_mean": 5579,
+    "steps_mean": 1.58
   },
   "rows": [
     {
@@ -36,27 +36,27 @@
       "level": "medium",
       "question": "Please list the reference names of the drivers who are eliminated in the first period in race number 20. (Hint: driver reference name refers to driverRef; first qualifying period refers to q1; drivers who are eliminated in the first qualifying period refers to 5 drivers with MAX(q1); race number refers to raceId;)",
       "status": "completed",
-      "correct": true,
+      "correct": false,
       "correct_without_repair": false,
-      "repairs": 1,
-      "latency_s": 24.61,
-      "sql": "WITH qualifying_drivers AS (SELECT q1, driver_id FROM bird_formula_1.qualifying WHERE race_id = 20) SELECT driver_ref FROM bird_formula_1.drivers JOIN qualifying_drivers ON bird_formula_1.drivers.driver_id = qualifying_drivers.driver_id ORDER BY q1 DESC LIMIT 5",
+      "repairs": 0,
+      "latency_s": 9.21,
+      "sql": "WITH qualifying_first_period AS (SELECT driver_id, q1 FROM bird_formula_1.qualifying WHERE race_id = 20 ORDER BY q1 ASC LIMIT 5) SELECT T2.driver_ref FROM qualifying_first_period AS T1 INNER JOIN bird_formula_1.drivers AS T2 ON T1.driver_id = T2.driver_id LIMIT 500",
       "error_code": null,
-      "tokens": 5911,
+      "tokens": 3645,
       "kind": null,
-      "steps": 2,
+      "steps": 1,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
         [
-          "sato"
+          "hamilton"
         ],
         [
-          "davidson"
+          "raikkonen"
         ],
         [
-          "vettel"
+          "massa"
         ]
       ]
     },
@@ -68,10 +68,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 20.4,
+      "latency_s": 9.21,
       "sql": "WITH qualifying_with_driver AS (SELECT q2, d.surname FROM bird_formula_1.qualifying AS q JOIN bird_formula_1.drivers AS d ON q.driver_id = d.driver_id WHERE q.race_id = 19 AND q.q2 IS NOT NULL) SELECT surname FROM qualifying_with_driver ORDER BY q2 ASC LIMIT 1",
       "error_code": null,
-      "tokens": 3138,
+      "tokens": 3650,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -91,10 +91,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 15.29,
-      "sql": "SELECT DISTINCT T2.year FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.location ILIKE '%shanghai%' LIMIT 500",
+      "latency_s": 14.33,
+      "sql": "WITH circuit_years AS (SELECT DISTINCT EXTRACT(YEAR FROM races.date) AS year FROM bird_formula_1.races JOIN bird_formula_1.circuits ON races.circuit_id = circuits.circuit_id WHERE circuits.location = 'Shanghai') SELECT year FROM circuit_years LIMIT 500",
       "error_code": null,
-      "tokens": 3053,
+      "tokens": 3991,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -102,13 +102,13 @@
       "verdict": null,
       "rows_head": [
         [
-          2004
+          2004.0
         ],
         [
-          2005
+          2005.0
         ],
         [
-          2006
+          2006.0
         ]
       ]
     },
@@ -117,13 +117,13 @@
       "level": "easy",
       "question": "Where can the introduction of the races held on Circuit de Barcelona-Catalunya be found? (Hint: introduction of races refers to url; Circuit de Barcelona-Catalunya is a name of circuit;)",
       "status": "completed",
-      "correct": true,
-      "correct_without_repair": true,
+      "correct": false,
+      "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 14.76,
-      "sql": "SELECT url FROM bird_formula_1.circuits WHERE name = 'Circuit de Barcelona-Catalunya' LIMIT 500",
+      "latency_s": 14.3,
+      "sql": "SELECT T2.url FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.name = 'Circuit de Barcelona-Catalunya' LIMIT 500",
       "error_code": null,
-      "tokens": 2957,
+      "tokens": 4263,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -131,7 +131,13 @@
       "verdict": null,
       "rows_head": [
         [
-          "http://en.wikipedia.org/wiki/Circuit_de_Barcelona-Catalunya"
+          "http://en.wikipedia.org/wiki/2009_Spanish_Grand_Prix"
+        ],
+        [
+          "http://en.wikipedia.org/wiki/2008_Spanish_Grand_Prix"
+        ],
+        [
+          "http://en.wikipedia.org/wiki/2007_Spanish_Grand_Prix"
         ]
       ]
     },
@@ -140,27 +146,27 @@
       "level": "easy",
       "question": "Please give the name of the race held on the circuits in Germany. (Hint: Germany is a name of country;)",
       "status": "completed",
-      "correct": false,
+      "correct": true,
       "correct_without_repair": false,
-      "repairs": 0,
-      "latency_s": 14.72,
-      "sql": "SELECT r.name FROM bird_formula_1.circuits AS c JOIN bird_formula_1.races AS r ON c.circuit_id = r.circuit_id WHERE c.country = 'Germany' LIMIT 500",
+      "repairs": 1,
+      "latency_s": 9.24,
+      "sql": "SELECT DISTINCT r.name FROM bird_formula_1.circuits AS c JOIN bird_formula_1.races AS r ON c.circuit_id = r.circuit_id WHERE c.country = 'Germany' LIMIT 500",
       "error_code": null,
-      "tokens": 3033,
+      "tokens": 6462,
       "kind": null,
-      "steps": 1,
+      "steps": 2,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
         [
-          "German Grand Prix"
-        ],
-        [
-          "German Grand Prix"
-        ],
-        [
           "European Grand Prix"
+        ],
+        [
+          "German Grand Prix"
+        ],
+        [
+          "Luxembourg Grand Prix"
         ]
       ]
     },
@@ -171,11 +177,11 @@
       "status": "failed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 4,
-      "latency_s": 42.21,
+      "repairs": 5,
+      "latency_s": 19.44,
       "sql": null,
       "error_code": "budget_exhausted",
-      "tokens": 18536,
+      "tokens": 20452,
       "kind": null,
       "steps": 6,
       "inspections": 0,
@@ -190,13 +196,13 @@
       "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 3,
-      "latency_s": 49.55,
-      "sql": "SELECT COUNT(race_id) FROM bird_formula_1.races WHERE year = 2010 AND circuit_id IN (SELECT circuit_id FROM bird_formula_1.circuits WHERE NOT country IN ('Asia', 'Europe')) LIMIT 500",
+      "repairs": 0,
+      "latency_s": 9.2,
+      "sql": "WITH grand_prix AS (SELECT circuit_id FROM bird_formula_1.circuits WHERE NOT country IN ('Asia', 'Europe')), race_info AS (SELECT race_id FROM bird_formula_1.races WHERE year = 2010 AND circuit_id IN (SELECT circuit_id FROM grand_prix)) SELECT COUNT(race_id) FROM race_info LIMIT 500",
       "error_code": null,
-      "tokens": 19051,
+      "tokens": 3502,
       "kind": null,
-      "steps": 6,
+      "steps": 1,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
@@ -212,14 +218,14 @@
       "question": "Please give the names of the races held on the circuits in Spain. (Hint: Spain is a name of country;)",
       "status": "completed",
       "correct": true,
-      "correct_without_repair": false,
-      "repairs": 1,
-      "latency_s": 17.44,
-      "sql": "SELECT DISTINCT T2.name FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.country = 'Spain' LIMIT 500",
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 6.67,
+      "sql": "SELECT DISTINCT t2.name FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.country = 'Spain' LIMIT 500",
       "error_code": null,
-      "tokens": 5612,
+      "tokens": 3407,
       "kind": null,
-      "steps": 2,
+      "steps": 1,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
@@ -240,10 +246,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 15.21,
-      "sql": "SELECT T1.lat, T1.lng FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T2.name = 'Australian Grand Prix' LIMIT 500",
+      "latency_s": 9.25,
+      "sql": "WITH race_circuits AS (SELECT c.circuit_id, c.name, c.lat, c.lng FROM bird_formula_1.circuits AS c JOIN bird_formula_1.races AS r ON c.circuit_id = r.circuit_id WHERE r.name = 'Australian Grand Prix') SELECT name, lat, lng FROM race_circuits LIMIT 500",
       "error_code": null,
-      "tokens": 3211,
+      "tokens": 3931,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -251,14 +257,17 @@
       "verdict": null,
       "rows_head": [
         [
+          "Adelaide Street Circuit",
           -34.9272,
           138.617
         ],
         [
+          "Adelaide Street Circuit",
           -34.9272,
           138.617
         ],
         [
+          "Adelaide Street Circuit",
           -34.9272,
           138.617
         ]
@@ -271,27 +280,17 @@
       "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 0,
-      "latency_s": 14.52,
-      "sql": "SELECT url FROM bird_formula_1.races WHERE circuit_id = (SELECT circuit_id FROM bird_formula_1.circuits WHERE name = 'Sepang International Circuit') LIMIT 500",
+      "repairs": 1,
+      "latency_s": 9.2,
+      "sql": "SELECT r.url FROM bird_formula_1.races AS r JOIN bird_formula_1.circuits AS c ON r.circuit_id = c.circuit_id WHERE c.name = 'Sepang International Circuit' AND CAST(r.date AS TEXT) LIKE '2017-09-%' LIMIT 500",
       "error_code": null,
-      "tokens": 3373,
+      "tokens": 6081,
       "kind": null,
-      "steps": 1,
+      "steps": 2,
       "inspections": 0,
       "first_query_empty": false,
-      "verdict": null,
-      "rows_head": [
-        [
-          "http://en.wikipedia.org/wiki/2009_Malaysian_Grand_Prix"
-        ],
-        [
-          "http://en.wikipedia.org/wiki/2008_Malaysian_Grand_Prix"
-        ],
-        [
-          "http://en.wikipedia.org/wiki/2007_Malaysian_Grand_Prix"
-        ]
-      ]
+      "verdict": "confirmed_absent",
+      "rows_head": []
     },
     {
       "id": "b856",
@@ -301,10 +300,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 14.55,
-      "sql": "SELECT T2.date, T2.time FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.name = 'Sepang International Circuit' LIMIT 500",
+      "latency_s": 9.21,
+      "sql": "SELECT races.date, races.time FROM bird_formula_1.races INNER JOIN bird_formula_1.circuits ON races.circuit_id = circuits.circuit_id WHERE circuits.name = 'Sepang International Circuit' LIMIT 500",
       "error_code": null,
-      "tokens": 3354,
+      "tokens": 3827,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -333,10 +332,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 11.89,
-      "sql": "SELECT T1.lat, T1.lng FROM bird_formula_1.circuits AS T1 INNER JOIN bird_formula_1.races AS T2 ON T1.circuit_id = T2.circuit_id WHERE T2.name = 'Abu Dhabi Grand Prix' LIMIT 500",
+      "latency_s": 9.21,
+      "sql": "SELECT T2.lat, T2.lng FROM bird_formula_1.races AS T1 INNER JOIN bird_formula_1.circuits AS T2 ON T1.circuit_id = T2.circuit_id WHERE T1.name = 'Abu Dhabi Grand Prix' LIMIT 500",
       "error_code": null,
-      "tokens": 3174,
+      "tokens": 3732,
       "kind": null,
       "steps": 1,
       "inspections": 0,

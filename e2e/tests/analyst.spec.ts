@@ -106,6 +106,20 @@ test("chat memory: a follow-up is read against the earlier answer and says which
   await page.screenshot({ path: shots("chat-follow-up") });
 });
 
+test("a correction that is a whole request is that request, not the previous question plus a fix", async ({ page }) => {
+  // seen live: "i mean list out all the drivers name" became "... drivers in the top three overall?"
+  await signIn(page, "/app/studio");
+  await ask(page, "Which 3 countries generated the most revenue?");
+  await expect(insight(page).getByRole("heading", { name: "Answer" })).toBeVisible();
+  await ask(page, "i mean list out all the countries");
+  const turn2 = page.getByRole("button", { name: /^Turn 2:/ });
+  await expect(turn2).toBeVisible();
+  await expect(turn2.getByText(/understood as .List out all the countries/)).toBeVisible();
+  await expect(insight(page).getByRole("heading", { name: "Answer" })).toBeVisible();
+  await expect(page.getByText(/\b([4-9]|\d{2,}) rows\b/).first()).toBeVisible();      // all of them, not the top 3
+  await page.screenshot({ path: shots("chat-correction") });
+});
+
 test("an empty first query is investigated in the database before any 'no data' answer", async ({ page }) => {
   await signIn(page, "/app/studio");
   await ask(page, "What was the total revenue from customers in India?");

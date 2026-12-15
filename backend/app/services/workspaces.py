@@ -143,6 +143,15 @@ _BIRD = {
     "financial": ("BIRD · Czech bank (financial)", "A Czech bank: accounts, clients, districts, loans, cards, orders and transactions (1993-1998).",
                   ["How many loans are still running?", "Which district has the most clients?", "What is the average loan amount?"]),
 }
+# meanings the column comments don't spell out, seen to go wrong live
+_BIRD_NOTES = {
+    "formula_1": """
+- driver_standings.points / wins and constructor_standings.points / wins are RUNNING season totals after each race (one row
+  per race): never SUM them across rows. A season's totals are the row of that year's LAST race (MAX(races.round) per year).
+- A champion (world champion) = position 1 in the standings after the last race of a year. "Most titles" counts those years.
+- Drivers' names are forename and surname (drivers has no name column); constructors.name is a TEAM name. Drivers connect to
+  constructors only through results or qualifying (driver_id and constructor_id on the same row).""",
+}
 for _db, (_title, _desc, _ex) in _BIRD.items():
     META[f"bird_{_db}"] = DatasetMeta(
         id=f"bird_{_db}", title=_title, description=_desc, source="https://bird-bench.github.io", license="CC BY-SA 4.0",
@@ -150,7 +159,7 @@ for _db, (_title, _desc, _ex) in _BIRD.items():
                  "Text-to-SQLs' (BIRD), NeurIPS 2023", period="", currency="",
         notes="""- This is a BIRD benchmark database converted from SQLite. Column comments explain what each column and its codes mean;
   read them. Names were converted to snake_case (the original name is in the comment).
-- Values are often codes or abbreviations: use find_value or distinct_values before filtering on text.""",
+- Values are often codes or abbreviations: use find_value or distinct_values before filtering on text.""" + _BIRD_NOTES.get(_db, ""),
         examples=_ex, quality_notes=["Converted from SQLite: column types were inferred from the values; keys kept where the data satisfies them."])
 
 

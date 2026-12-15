@@ -307,7 +307,7 @@ function Insight({ a, live, tab, setTab }: { a: Analysis | undefined; live: Live
               )}
               <div id="sql-explanation">
                 <h3 className="mb-1.5 font-display text-sm font-semibold">What the SQL does</h3>
-                <p className="text-sm text-muted">{a.explanation || "No explanation yet."}</p>
+                <p className="whitespace-pre-line text-sm text-muted">{a.explanation || "No explanation yet."}</p>
                 {!!a.assumptions.length && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-faint">{a.assumptions.map((x, i) => <li key={i}>{x}</li>)}</ul>}
               </div>
               <div>

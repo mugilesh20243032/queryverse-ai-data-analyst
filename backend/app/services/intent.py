@@ -112,3 +112,28 @@ def follow_up_signal(message: str) -> str | None:
     if hit and len(words) <= 9 and not _SELF_CONTAINED.search(low):
         return f"names '{hit.group(0)}' without saying which"
     return None
+
+
+# "i mean ...", "no, i meant ...", "that's wrong, ...": the user says the previous answer was not what they wanted
+_CORRECTION = re.compile(r"^(no[,.!]?\s+)?(i meant|i mean|i said|i asked( for)?|not that|that'?s (wrong|not (it|right|what i (asked|meant))))\b"
+                         r"[\s,.:!-]*", re.I)
+# a request that is a whole question on its own once the correction opener is removed
+_FULL_REQUEST = re.compile(r"^(list|show|give|display|find|get|count|tell|name|which|what|who|how|when|where|top)\b", re.I)
+
+
+def correction(message: str) -> str | None:
+    """The rest of the message when it corrects the previous answer ("i mean list all drivers" -> "list all drivers"),
+    else None. The rest may be a fragment ("drivers not a team")."""
+    m = _CORRECTION.match(message.strip())
+    return message.strip()[m.end():].strip() if m else None
+
+
+def full_request(text: str) -> bool:
+    """A request that stands on its own: starts like a question or a command and says what it is about."""
+    words = re.findall(r"[a-z0-9']+", text.lower())
+    return bool(_FULL_REQUEST.match(text.strip())) and len(words) >= 3
+
+
+def self_contained(message: str) -> bool:
+    """Words that make a message a complete request about its own scope ("all", "how many", "top", "per")."""
+    return bool(_SELF_CONTAINED.search(message))
