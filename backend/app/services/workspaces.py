@@ -148,7 +148,9 @@ _BIRD_NOTES = {
     "formula_1": """
 - driver_standings.points / wins and constructor_standings.points / wins are RUNNING season totals after each race (one row
   per race): never SUM them across rows. A season's totals are the row of that year's LAST race (MAX(races.round) per year).
-- A champion (world champion) = position 1 in the standings after the last race of a year. "Most titles" counts those years.
+- Champions, championships, titles: use season_champions (drivers) or season_constructor_champions (teams), one row per year.
+  Titles of a driver = COUNT(*) there; how many different drivers won = COUNT(DISTINCT driver_id).
+- Race wins (Grand Prix wins) are something else: COUNT(*) FROM results WHERE position = 1, never from the standings tables.
 - Drivers' names are forename and surname (drivers has no name column); constructors.name is a TEAM name. Drivers connect to
   constructors only through results or qualifying (driver_id and constructor_id on the same row).""",
 }

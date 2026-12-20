@@ -71,7 +71,7 @@ async def test_an_analysis_runs_each_angle_and_keeps_only_findings_its_evidence_
 
 async def test_a_failed_angle_does_not_sink_the_analysis(client, app, script):
     script.plan = {"thought": "", "angles": [{"question": "Revenue by product", "purpose": ""}, {"question": "Revenue by country", "purpose": ""}]}
-    script.queue = [step(sql="DROP TABLE retail.sales"), step(sql=GOOD_SQL)]
+    script.queue = [step(sql="DROP TABLE retail.sales"), step(sql="DROP VIEW retail.sales"), step(sql=GOOD_SQL)]
     a = await analyse(client, app, "Give me an overview of revenue")      # wording alone selects the analysis
     assert a["mode"] == "analysis" and a["status"] == "completed"
     assert [s["status"] for s in a["sections"]] == ["rejected_unsafe", "completed"]
@@ -80,7 +80,7 @@ async def test_a_failed_angle_does_not_sink_the_analysis(client, app, script):
 
 async def test_an_analysis_with_no_result_fails_honestly(client, app, script):
     script.plan = {"thought": "", "angles": [{"question": "Revenue by product", "purpose": ""}, {"question": "Revenue by month", "purpose": ""}]}
-    script.queue = [step(sql="DROP TABLE retail.sales"), step(sql="DELETE FROM retail.sales")]
+    script.queue = [step(sql="DROP TABLE retail.sales"), step(sql="DELETE FROM retail.sales")] * 2
     a = await analyse(client, app, "Analyse revenue", mode="analysis")
     assert a["status"] == "failed" and a["error_code"] == "analysis_failed" and a["report"] is None
 

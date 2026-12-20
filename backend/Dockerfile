@@ -9,7 +9,7 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-install-project --group dev
 
 COPY backend/ ./
-COPY datasets/load_retail.py datasets/load_samples.py datasets/load_bird.py /datasets/
+COPY datasets/load_retail.py datasets/load_samples.py datasets/load_bird.py datasets/describe.py /datasets/
 RUN useradd -m -u 10001 app && mkdir -p /cache && chown -R app /app /cache
 USER app
 

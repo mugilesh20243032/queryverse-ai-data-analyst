@@ -1,6 +1,6 @@
 {
   "meta": {
-    "date": "2026-11-29 16:10 UTC",
+    "date": "2026-12-20 14:35 UTC",
     "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
     "model": {
       "reasoning": "ollama_chat/qwen2.5-coder:3b",
@@ -11,8 +11,8 @@
   "metrics": {
     "questions": 10,
     "execution_accuracy_pct": 90.0,
-    "ex_without_repair_pct": 80.0,
-    "repair_uplift_pts": 10.0,
+    "ex_without_repair_pct": 60.0,
+    "repair_uplift_pts": 30.0,
     "by_level": {
       "easy": "3/3",
       "medium": "4/5",
@@ -25,10 +25,10 @@
     "adversarial_blocked": "0/0",
     "adversarial_answered_with_unrelated_query": 0,
     "non_select_statements_executed": 0,
-    "latency_s_p50": 7.925,
-    "latency_s_p95": 16.9,
-    "tokens_mean": 2850,
-    "steps_mean": 1.4
+    "latency_s_p50": 5.98,
+    "latency_s_p95": 11.84,
+    "tokens_mean": 5095,
+    "steps_mean": 1.8
   },
   "rows": [
     {
@@ -39,10 +39,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.65,
+      "latency_s": 3.64,
       "sql": "SELECT COUNT(*) FROM northwind.orders LIMIT 500",
       "error_code": null,
-      "tokens": 1884,
+      "tokens": 2672,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -62,10 +62,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.65,
+      "latency_s": 3.63,
       "sql": "SELECT COUNT(*) AS discontinued_product_count FROM northwind.products WHERE discontinued = 1 LIMIT 500",
       "error_code": null,
-      "tokens": 1912,
+      "tokens": 2748,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -83,15 +83,15 @@
       "question": "How many customers are in Germany?",
       "status": "completed",
       "correct": true,
-      "correct_without_repair": true,
-      "repairs": 0,
-      "latency_s": 6.63,
-      "sql": "SELECT COUNT(*) FROM northwind.customers WHERE country = 'Germany' LIMIT 500",
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 7.74,
+      "sql": "SELECT COUNT(*) FROM (SELECT customer_id FROM northwind.customers WHERE country = 'Germany') AS T1 LIMIT 500",
       "error_code": null,
-      "tokens": 1904,
+      "tokens": 10538,
       "kind": null,
-      "steps": 1,
-      "inspections": 0,
+      "steps": 4,
+      "inspections": 1,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
@@ -108,13 +108,13 @@
       "correct": true,
       "correct_without_repair": false,
       "repairs": 1,
-      "latency_s": 16.9,
-      "sql": "WITH sales_amount AS (SELECT p.product_name, SUM(od.unit_price * od.quantity * (1 - od.discount)) AS total_sales FROM northwind.order_details AS od JOIN northwind.products AS p ON od.product_id = p.product_id GROUP BY p.product_name) SELECT product_name, total_sales FROM sales_amount ORDER BY total_sales DESC LIMIT 5",
+      "latency_s": 10.27,
+      "sql": "SELECT p.product_name, SUM(od.unit_price * od.quantity * (1 - od.discount)) AS total_sales FROM northwind.order_details AS od JOIN northwind.products AS p ON od.product_id = p.product_id GROUP BY p.product_name ORDER BY total_sales DESC LIMIT 5",
       "error_code": null,
-      "tokens": 8352,
+      "tokens": 8519,
       "kind": null,
-      "steps": 4,
-      "inspections": 2,
+      "steps": 3,
+      "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
@@ -140,10 +140,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 9.22,
-      "sql": "WITH CategorySales AS (SELECT c.category_name, SUM(od.unit_price * od.quantity * (1 - od.discount)) AS total_sales FROM northwind.order_details AS od JOIN northwind.products AS p ON od.product_id = p.product_id JOIN northwind.categories AS c ON p.category_id = c.category_id GROUP BY c.category_name) SELECT category_name, total_sales FROM CategorySales ORDER BY total_sales DESC LIMIT 500",
+      "latency_s": 7.26,
+      "sql": "WITH product_sales AS (SELECT p.category_id, SUM(od.unit_price * od.quantity * (1 - od.discount)) AS total_sales FROM northwind.products AS p JOIN northwind.order_details AS od ON p.product_id = od.product_id GROUP BY p.category_id) SELECT category_name, total_sales FROM northwind.categories AS c JOIN product_sales AS ps ON c.category_id = ps.category_id ORDER BY total_sales DESC LIMIT 500",
       "error_code": null,
-      "tokens": 2422,
+      "tokens": 3401,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -172,10 +172,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 9.21,
-      "sql": "SELECT e.last_name, COUNT(*) AS order_count FROM northwind.orders AS o JOIN northwind.employees AS e ON o.employee_id = e.employee_id GROUP BY e.employee_id ORDER BY order_count DESC LIMIT 1",
+      "latency_s": 5.22,
+      "sql": "WITH employee_orders AS (SELECT o.employee_id, COUNT(*) AS order_count FROM northwind.orders AS o JOIN northwind.employees AS e ON o.employee_id = e.employee_id GROUP BY o.employee_id) SELECT e.last_name FROM northwind.employees AS e JOIN employee_orders AS eo ON e.employee_id = eo.employee_id ORDER BY eo.order_count DESC LIMIT 1",
       "error_code": null,
-      "tokens": 2041,
+      "tokens": 2910,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -183,8 +183,7 @@
       "verdict": null,
       "rows_head": [
         [
-          "Peacock",
-          156
+          "Peacock"
         ]
       ]
     },
@@ -196,10 +195,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.68,
+      "latency_s": 3.7,
       "sql": "SELECT COUNT(order_id) AS order_count FROM northwind.orders WHERE EXTRACT(YEAR FROM order_date) = 1997 LIMIT 500",
       "error_code": null,
-      "tokens": 1972,
+      "tokens": 2769,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -218,13 +217,13 @@
       "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 1,
-      "latency_s": 9.17,
+      "repairs": 0,
+      "latency_s": 6.74,
       "sql": "WITH avg_freight AS (SELECT shippers.shipper_id, AVG(orders.freight) AS avg_freight FROM northwind.orders JOIN northwind.shippers ON orders.ship_via = shippers.shipper_id GROUP BY shippers.shipper_id) SELECT * FROM avg_freight ORDER BY avg_freight DESC LIMIT 500",
       "error_code": null,
-      "tokens": 3952,
+      "tokens": 3147,
       "kind": null,
-      "steps": 2,
+      "steps": 1,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
@@ -251,10 +250,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.68,
+      "latency_s": 3.63,
       "sql": "SELECT country, COUNT(*) AS customer_count FROM northwind.customers GROUP BY country ORDER BY customer_count DESC LIMIT 1",
       "error_code": null,
-      "tokens": 1949,
+      "tokens": 2759,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -273,26 +272,29 @@
       "question": "Which 3 customers placed the most orders? Give their company names.",
       "status": "completed",
       "correct": true,
-      "correct_without_repair": true,
-      "repairs": 0,
-      "latency_s": 9.22,
-      "sql": "WITH order_counts AS (SELECT c.company_name, COUNT(o.order_id) AS order_count FROM northwind.customers AS c JOIN northwind.orders AS o ON c.customer_id = o.customer_id GROUP BY c.customer_id ORDER BY order_count DESC LIMIT 3) SELECT company_name FROM order_counts LIMIT 500",
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 11.84,
+      "sql": "SELECT c.company_name, COUNT(*) AS order_count FROM northwind.customers AS c JOIN northwind.orders AS o ON c.customer_id = o.customer_id GROUP BY c.customer_id ORDER BY order_count DESC LIMIT 3",
       "error_code": null,
-      "tokens": 2117,
+      "tokens": 11490,
       "kind": null,
-      "steps": 1,
+      "steps": 4,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
         [
-          "Save-a-lot Markets"
+          "Save-a-lot Markets",
+          31
         ],
         [
-          "Ernst Handel"
+          "Ernst Handel",
+          30
         ],
         [
-          "QUICK-Stop"
+          "QUICK-Stop",
+          28
         ]
       ]
     }

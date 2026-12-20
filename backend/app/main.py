@@ -78,7 +78,7 @@ def create_app(settings: Settings | None = None, overrides: Overrides | None = N
         base = client_from_settings(s)
         sql_llm = o.sql_llm or LiteLLMClient(model=s.sql_llm_model, base_url=s.llm_base_url, api_key=base.api_key,
                                              timeout_s=s.llm_timeout_s, temperature=0.0, max_validation_retries=1,
-                                             max_tokens=s.llm_max_tokens)
+                                             max_tokens=s.llm_max_tokens, num_ctx=s.llm_num_ctx)
         executor = QueryExecutor(ro_pool, s.query_timeout_ms, s.max_rows)
         workspaces: dict[str, Workspace] = {}
 

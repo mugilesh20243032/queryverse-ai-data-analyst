@@ -66,9 +66,13 @@ def answer_labels(c: dict[str, Any] | None, limit: int = 10) -> list[str]:
                 if t not in ("int", "float", "numeric") and not re.search(r"(^|_)(id|code|no|key)$", n.lower())), None)
     if idx is None:
         return []
+    # a first name next to a last name is one name (seen live: "they" = Alain, Ayrton...: the agent filtered on first names)
+    last = next((i for i, n in enumerate(cols) if re.fullmatch(r"surname|last_?name", n.lower())), None)
+    first = next((i for i, n in enumerate(cols) if re.fullmatch(r"forename|first_?name", n.lower())), None)
+    pair = (first, last) if first is not None and last is not None and idx in (first, last) else None
     out: list[str] = []
     for r in c["rows"]:
-        v = r[idx]
+        v = " ".join(str(r[i]) for i in pair if r[i]) or None if pair else r[idx]
         if v is not None and str(v) not in out:
             out.append(str(v))
     return out
@@ -191,4 +195,4 @@ def mentions_turn(message: str, c: dict[str, Any] | None) -> bool:
         return False
     words = content_words(message)
     hay = _fold(" ".join([c.get("question") or "", c.get("understood") or "", *answer_labels(c, 50)]))
-    return any(w in hay for w in words)
+    return any(re.sub(r"(ies|y|s)$", "", w) in hay for w in words)          # "countries" names a turn about "country"

@@ -25,6 +25,7 @@ class CommonSettings(BaseSettings):
     llm_temperature: float = 0.1
     llm_max_validation_retries: int = 1
     llm_max_tokens: int = 1024
+    llm_num_ctx: int | None = None              # Ollama context window; None = Ollama's default (4096)
 
     # Langfuse (tracing is a no-op unless all three are set)
     langfuse_host: str | None = None

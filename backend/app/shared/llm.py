@@ -56,7 +56,7 @@ class LLMClient(Protocol):
     model: str
 
     async def complete_structured(self, messages: list[dict], schema: type[T], *, name: str = "llm",
-                                  on_delta: OnDelta | None = None) -> LLMResult[T]: ...
+                                  on_delta: OnDelta | None = None, temperature: float | None = None) -> LLMResult[T]: ...
 
 
 def _strip_fences(text: str) -> str:
@@ -106,12 +106,15 @@ def _truncate_overlong(data: Any, errors: Any) -> bool:
 
 class LiteLLMClient:
     def __init__(self, model: str, base_url: str | None = None, api_key: str | None = None, timeout_s: float = 120.0,
-                 temperature: float = 0.1, max_validation_retries: int = 1, max_tokens: int = 1024):
+                 temperature: float = 0.1, max_validation_retries: int = 1, max_tokens: int = 1024,
+                 num_ctx: int | None = None):
         self.model, self.base_url, self.api_key = model, base_url, api_key
         self.timeout_s, self.temperature, self.max_validation_retries = timeout_s, temperature, max_validation_retries
         # hard cap per completion: small models under JSON-grammar decoding occasionally loop (e.g. endless whitespace);
         # a capped, truncated answer fails validation and gets the bounded re-ask instead of hanging until the timeout
         self.max_tokens = max_tokens
+        # Ollama only: its default window (4096) silently drops the start of a longer prompt
+        self.num_ctx = num_ctx if model.startswith("ollama") else None
 
     async def _complete(self, msgs: list[dict], schema: type[BaseModel], temperature: float,
                         on_delta: OnDelta | None) -> tuple[str, Any, str | None]:
@@ -121,6 +124,8 @@ class LiteLLMClient:
             model=self.model, messages=msgs, api_base=self.base_url, api_key=self.api_key,
             response_format={"type": "json_schema", "json_schema": {"name": schema.__name__, "schema": decoding_schema(schema)}},
             temperature=temperature, timeout=self.timeout_s, max_tokens=self.max_tokens)
+        if self.num_ctx:
+            kw["num_ctx"] = self.num_ctx
         if on_delta is None:
             resp = await litellm.acompletion(**kw)
             return resp.choices[0].message.content or "", getattr(resp, "usage", None), getattr(resp.choices[0], "finish_reason", None)
@@ -143,10 +148,10 @@ class LiteLLMClient:
         return text, usage, finish
 
     async def complete_structured(self, messages: list[dict], schema: type[T], *, name: str = "llm",
-                                  on_delta: OnDelta | None = None) -> LLMResult[T]:
+                                  on_delta: OnDelta | None = None, temperature: float | None = None) -> LLMResult[T]:
 
         msgs = list(messages)
-        temperature = self.temperature
+        temperature = self.temperature if temperature is None else temperature
         usage = Usage()
         t0 = time.perf_counter()
         last_err: str | None = None
@@ -194,8 +199,8 @@ class FakeLLM:
         self.calls: list[dict] = []
 
     async def complete_structured(self, messages: list[dict], schema: type[T], *, name: str = "llm",
-                                  on_delta: OnDelta | None = None) -> LLMResult[T]:
-        self.calls.append({"name": name, "messages": messages, "schema": schema.__name__})
+                                  on_delta: OnDelta | None = None, temperature: float | None = None) -> LLMResult[T]:
+        self.calls.append({"name": name, "messages": messages, "schema": schema.__name__, "temperature": temperature})
         r = self.responses(messages, schema) if callable(self.responses) else self.responses.pop(0)
         if isinstance(r, Exception):
             raise r
@@ -216,4 +221,5 @@ def client_from_settings(s) -> LiteLLMClient:
     return LiteLLMClient(model=s.llm_model, base_url=s.llm_base_url,
                          api_key=s.llm_api_key.get_secret_value() if s.llm_api_key else None,
                          timeout_s=s.llm_timeout_s, temperature=s.llm_temperature,
-                         max_validation_retries=s.llm_max_validation_retries, max_tokens=s.llm_max_tokens)
+                         max_validation_retries=s.llm_max_validation_retries, max_tokens=s.llm_max_tokens,
+                         num_ctx=s.llm_num_ctx)

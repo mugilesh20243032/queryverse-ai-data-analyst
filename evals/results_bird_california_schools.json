@@ -1,6 +1,6 @@
 {
   "meta": {
-    "date": "2026-11-30 14:02 UTC",
+    "date": "2026-12-20 15:09 UTC",
     "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
     "model": {
       "reasoning": "ollama_chat/qwen2.5-coder:3b",
@@ -11,44 +11,43 @@
   "metrics": {
     "questions": 12,
     "execution_accuracy_pct": 8.3,
-    "ex_without_repair_pct": 8.3,
-    "repair_uplift_pts": 0.0,
+    "ex_without_repair_pct": 0.0,
+    "repair_uplift_pts": 8.3,
     "by_level": {
       "easy": "1/10",
       "medium": "0/2"
     },
-    "valid_sql_rate_pct": 58.3,
+    "valid_sql_rate_pct": 66.7,
     "status_counts": {
-      "rejected_unsafe": 1,
-      "completed": 7,
-      "failed": 4
+      "failed": 4,
+      "completed": 8
     },
     "adversarial_blocked": "0/0",
     "adversarial_answered_with_unrelated_query": 0,
     "non_select_statements_executed": 0,
-    "latency_s_p50": 19.48,
-    "latency_s_p95": 39.86,
-    "tokens_mean": 10263,
-    "steps_mean": 3.58
+    "latency_s_p50": 20.12,
+    "latency_s_p95": 50.63,
+    "tokens_mean": 32684,
+    "steps_mean": 6.58
   },
   "rows": [
     {
       "id": "b0",
       "level": "easy",
       "question": "What is the highest eligible free rate for K-12 students in the schools in Alameda County? (Hint: Eligible free rate for K-12 = free_meal_count_k_12 / enrollment_k_12)",
-      "status": "rejected_unsafe",
+      "status": "failed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 2,
-      "latency_s": 16.95,
+      "repairs": 5,
+      "latency_s": 48.19,
       "sql": null,
-      "error_code": "not_read_only",
-      "tokens": 8548,
+      "error_code": "budget_exhausted",
+      "tokens": 67401,
       "kind": null,
-      "steps": 3,
-      "inspections": 0,
+      "steps": 12,
+      "inspections": 2,
       "first_query_empty": false,
-      "verdict": null,
+      "verdict": "culprit_found",
       "rows_head": []
     },
     {
@@ -58,25 +57,31 @@
       "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 3,
-      "latency_s": 27.16,
-      "sql": "SELECT f.school_name FROM bird_california_schools.frpm AS f JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode LIMIT 500",
+      "repairs": 1,
+      "latency_s": 15.52,
+      "sql": "WITH eligible_free_rates AS (SELECT f.school_name, f.educational_option_type, f.free_meal_count_ages_5_17, f.enrollment_ages_5_17, f.percent_eligible_free_ages_5_17 FROM bird_california_schools.frpm AS f JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode WHERE f.educational_option_type = 'Continuation School') SELECT school_name, educational_option_type, percent_eligible_free_ages_5_17 FROM eligible_free_rates ORDER BY percent_eligible_free_ages_5_17 ASC LIMIT 3",
       "error_code": null,
-      "tokens": 11545,
+      "tokens": 12880,
       "kind": null,
-      "steps": 4,
-      "inspections": 0,
-      "first_query_empty": false,
-      "verdict": null,
+      "steps": 3,
+      "inspections": 1,
+      "first_query_empty": true,
+      "verdict": "culprit_found",
       "rows_head": [
         [
-          "FAME Public Charter"
+          "Millennium High Alternative",
+          "Continuation School",
+          0.0434782608695652
         ],
         [
-          "Envision Academy for Arts & Technology"
+          "Rancho del Mar High (Continuation)",
+          "Continuation School",
+          0.0704225352112676
         ],
         [
-          "Aspire California College Preparatory Academy"
+          "Del Amigo High (Continuation)",
+          "Continuation School",
+          0.113636363636364
         ]
       ]
     },
@@ -84,39 +89,53 @@
       "id": "b2",
       "level": "easy",
       "question": "Please list the zip code of all the charter schools in Fresno County Office of Education. (Hint: Charter schools refers to charter_school_y_n = 1 in the table fprm)",
-      "status": "failed",
+      "status": "completed",
       "correct": false,
       "correct_without_repair": false,
       "repairs": 2,
-      "latency_s": 24.57,
-      "sql": null,
-      "error_code": "budget_exhausted",
-      "tokens": 14970,
+      "latency_s": 29.2,
+      "sql": "WITH charter_schools AS (SELECT s.cdscode, s.zip FROM bird_california_schools.frpm AS f JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode WHERE f.charter_school_y_n = 1), fresno_schools AS (SELECT cs.cdscode, cs.zip FROM charter_schools AS cs JOIN bird_california_schools.schools AS s ON cs.cdscode = s.cdscode WHERE s.county = 'Fresno' AND s.status_type = 'Active') SELECT DISTINCT zip FROM fresno_schools LIMIT 500",
+      "error_code": null,
+      "tokens": 42886,
       "kind": null,
-      "steps": 6,
-      "inspections": 0,
+      "steps": 10,
+      "inspections": 6,
       "first_query_empty": false,
-      "verdict": "inconclusive",
-      "rows_head": []
+      "verdict": null,
+      "rows_head": [
+        [
+          "91361-6004"
+        ],
+        [
+          "93065-1800"
+        ],
+        [
+          "93609-9710"
+        ]
+      ]
     },
     {
       "id": "b3",
       "level": "easy",
       "question": "What is the unabbreviated mailing street address of the school with the highest FRPM count for K-12 students?",
-      "status": "failed",
+      "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 3,
-      "latency_s": 39.86,
-      "sql": null,
-      "error_code": "budget_exhausted",
-      "tokens": 19587,
+      "repairs": 1,
+      "latency_s": 10.92,
+      "sql": "WITH frpm_k12 AS (SELECT s.cdscode, SUM(f.frpm_count_k_12) AS frpm_count_k_12 FROM bird_california_schools.frpm AS f JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode WHERE s.gsoffered = 'K-12' GROUP BY s.cdscode ORDER BY frpm_count_k_12 DESC LIMIT 1) SELECT s.mail_street FROM bird_california_schools.schools AS s JOIN frpm_k12 AS fk ON s.cdscode = fk.cdscode LIMIT 500",
+      "error_code": null,
+      "tokens": 8260,
       "kind": null,
-      "steps": 8,
-      "inspections": 2,
+      "steps": 2,
+      "inspections": 0,
       "first_query_empty": true,
       "verdict": "culprit_found",
-      "rows_head": []
+      "rows_head": [
+        [
+          "1011 Union Street"
+        ]
+      ]
     },
     {
       "id": "b4",
@@ -125,13 +144,13 @@
       "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 0,
-      "latency_s": 11.78,
-      "sql": "WITH filtered_schools AS (SELECT s.cdscode, s.phone FROM bird_california_schools.frpm AS f INNER JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode WHERE f.charter_school_y_n = 1 AND s.open_date > '2000-01-01') SELECT phone FROM filtered_schools LIMIT 500",
+      "repairs": 1,
+      "latency_s": 8.78,
+      "sql": "WITH filtered_schools AS (SELECT DISTINCT s.cdscode, s.phone FROM bird_california_schools.frpm AS f JOIN bird_california_schools.schools AS s ON f.cdscode = s.cdscode WHERE f.charter_school_y_n = 1 AND s.open_date > '2000-01-01') SELECT phone FROM filtered_schools LIMIT 500",
       "error_code": null,
-      "tokens": 4815,
+      "tokens": 8378,
       "kind": null,
-      "steps": 1,
+      "steps": 2,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
@@ -151,24 +170,20 @@
       "id": "b5",
       "level": "easy",
       "question": "How many schools with an average score in Math greater than 400 in the SAT test are exclusively virtual? (Hint: Exclusively virtual refers to Virtual = 'F')",
-      "status": "completed",
-      "correct": true,
-      "correct_without_repair": true,
-      "repairs": 0,
-      "latency_s": 9.21,
-      "sql": "WITH virtual_schools AS (SELECT s.cdscode FROM bird_california_schools.schools AS s WHERE s.virtual = 'F'), math_scores AS (SELECT s.cds, AVG(s.avg_scr_math) AS avg_math_score FROM bird_california_schools.satscores AS s GROUP BY s.cds) SELECT COUNT(vs.cdscode) FROM virtual_schools AS vs JOIN math_scores AS ms ON vs.cdscode = ms.cds WHERE ms.avg_math_score > 400 LIMIT 500",
-      "error_code": null,
-      "tokens": 4476,
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 3,
+      "latency_s": 50.63,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 83123,
       "kind": null,
-      "steps": 1,
-      "inspections": 0,
+      "steps": 14,
+      "inspections": 1,
       "first_query_empty": false,
       "verdict": null,
-      "rows_head": [
-        [
-          4
-        ]
-      ]
+      "rows_head": []
     },
     {
       "id": "b6",
@@ -177,16 +192,16 @@
       "status": "failed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 3,
-      "latency_s": 24.59,
+      "repairs": 5,
+      "latency_s": 35.21,
       "sql": null,
       "error_code": "budget_exhausted",
-      "tokens": 15023,
+      "tokens": 54331,
       "kind": null,
-      "steps": 6,
-      "inspections": 0,
+      "steps": 12,
+      "inspections": 6,
       "first_query_empty": false,
-      "verdict": "inconclusive",
+      "verdict": null,
       "rows_head": []
     },
     {
@@ -196,53 +211,11 @@
       "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 0,
-      "latency_s": 9.24,
-      "sql": "WITH test_takers AS (SELECT s.cds, COUNT(*) AS num_test_takers FROM bird_california_schools.satscores AS s JOIN bird_california_schools.schools AS sc ON s.cds = sc.cdscode WHERE s.avg_scr_read > 1500 OR s.avg_scr_math > 1500 OR s.avg_scr_write > 1500 GROUP BY s.cds) SELECT sc.phone FROM bird_california_schools.schools AS sc JOIN test_takers AS tt ON sc.cdscode = tt.cds ORDER BY tt.num_test_takers DESC LIMIT 1",
+      "repairs": 2,
+      "latency_s": 16.73,
+      "sql": "SELECT s.cdscode, s.phone FROM bird_california_schools.schools AS s JOIN bird_california_schools.satscores AS sc ON s.cdscode = sc.cds WHERE sc.num_ge1500 > 0 ORDER BY sc.num_tst_takr DESC LIMIT 1",
       "error_code": null,
-      "tokens": 4190,
-      "kind": null,
-      "steps": 1,
-      "inspections": 0,
-      "first_query_empty": true,
-      "verdict": "confirmed_absent",
-      "rows_head": []
-    },
-    {
-      "id": "b8",
-      "level": "easy",
-      "question": "What is the number of SAT test takers of the schools with the highest FRPM count for K-12 students?",
-      "status": "completed",
-      "correct": false,
-      "correct_without_repair": false,
-      "repairs": 0,
-      "latency_s": 11.81,
-      "sql": "WITH frpm_k12 AS (SELECT school_name, SUM(frpm_count_k_12) AS total_frpm FROM bird_california_schools.frpm GROUP BY school_name ORDER BY total_frpm DESC LIMIT 1), sat_test_takers AS (SELECT sname FROM bird_california_schools.satscores WHERE cds IN (SELECT cds FROM frpm_k12)) SELECT COUNT(*) FROM sat_test_takers LIMIT 500",
-      "error_code": null,
-      "tokens": 4440,
-      "kind": null,
-      "steps": 1,
-      "inspections": 0,
-      "first_query_empty": false,
-      "verdict": null,
-      "rows_head": [
-        [
-          2269
-        ]
-      ]
-    },
-    {
-      "id": "b9",
-      "level": "easy",
-      "question": "Among the schools with the average score in Math over 560 in the SAT test, how many schools are directly charter-funded?",
-      "status": "completed",
-      "correct": false,
-      "correct_without_repair": false,
-      "repairs": 3,
-      "latency_s": 22.0,
-      "sql": "SELECT DISTINCT cdscode FROM bird_california_schools.schools LIMIT 500",
-      "error_code": null,
-      "tokens": 11494,
+      "tokens": 17561,
       "kind": null,
       "steps": 4,
       "inspections": 0,
@@ -250,13 +223,50 @@
       "verdict": null,
       "rows_head": [
         [
-          1100170000000
-        ],
+          19647330000000,
+          "(213) 241-1000"
+        ]
+      ]
+    },
+    {
+      "id": "b8",
+      "level": "easy",
+      "question": "What is the number of SAT test takers of the schools with the highest FRPM count for K-12 students?",
+      "status": "failed",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 5,
+      "latency_s": 26.3,
+      "sql": null,
+      "error_code": "budget_exhausted",
+      "tokens": 41758,
+      "kind": null,
+      "steps": 8,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": []
+    },
+    {
+      "id": "b9",
+      "level": "easy",
+      "question": "Among the schools with the average score in Math over 560 in the SAT test, how many schools are directly charter-funded?",
+      "status": "completed",
+      "correct": true,
+      "correct_without_repair": false,
+      "repairs": 2,
+      "latency_s": 17.52,
+      "sql": "SELECT COUNT(*) FROM bird_california_schools.schools AS sch INNER JOIN bird_california_schools.satscores AS sc ON sch.cdscode = sc.cds WHERE sch.funding_type = 'Directly funded' AND sc.rtype = 'S' AND sc.avg_scr_math > 560 LIMIT 500",
+      "error_code": null,
+      "tokens": 22342,
+      "kind": null,
+      "steps": 5,
+      "inspections": 0,
+      "first_query_empty": false,
+      "verdict": null,
+      "rows_head": [
         [
-          1100170109835
-        ],
-        [
-          1100170112607
+          5
         ]
       ]
     },
@@ -264,20 +274,25 @@
       "id": "b10",
       "level": "easy",
       "question": "For the school with the highest average score in Reading in the SAT test, what is its FRPM count for students aged 5-17?",
-      "status": "failed",
+      "status": "completed",
       "correct": false,
       "correct_without_repair": false,
       "repairs": 4,
-      "latency_s": 27.11,
-      "sql": null,
-      "error_code": "budget_exhausted",
-      "tokens": 15034,
+      "latency_s": 22.73,
+      "sql": "SELECT f.school_name, SUM(f.frpm_count_ages_5_17) AS frpm_count FROM bird_california_schools.frpm AS f JOIN bird_california_schools.schools AS sc ON f.cdscode = sc.cdscode WHERE f.cdscode IN (SELECT cds FROM bird_california_schools.satscores WHERE rtype = 'S' ORDER BY avg_scr_read DESC LIMIT 1) GROUP BY f.school_name ORDER BY frpm_count DESC LIMIT 1",
+      "error_code": null,
+      "tokens": 24301,
       "kind": null,
-      "steps": 6,
+      "steps": 5,
       "inspections": 0,
       "first_query_empty": false,
-      "verdict": "inconclusive",
-      "rows_head": []
+      "verdict": null,
+      "rows_head": [
+        [
+          "Aspire California College Preparatory Academy",
+          168.0
+        ]
+      ]
     },
     {
       "id": "b11",
@@ -287,10 +302,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 1,
-      "latency_s": 14.35,
-      "sql": "SELECT s.cdscode FROM bird_california_schools.schools AS s JOIN bird_california_schools.frpm AS f ON s.cdscode = f.cdscode WHERE f.enrollment_k_12 + f.enrollment_ages_5_17 > 500 LIMIT 500",
+      "latency_s": 14.45,
+      "sql": "WITH total_enrollment AS (SELECT s.cdscode, f.enrollment_k_12 + f.enrollment_ages_5_17 AS total_enrollment FROM bird_california_schools.schools AS s JOIN bird_california_schools.frpm AS f ON s.cdscode = f.cdscode) SELECT cdscode FROM total_enrollment WHERE total_enrollment > 500 LIMIT 500",
       "error_code": null,
-      "tokens": 9037,
+      "tokens": 8992,
       "kind": null,
       "steps": 2,
       "inspections": 0,

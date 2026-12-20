@@ -285,7 +285,7 @@ function Insight({ a, live, tab, setTab }: { a: Analysis | undefined; live: Live
                   <p className={cx("text-[15px] leading-7", running && "thinking-caret")}>{running ? live.summaryDraft : a.summary}</p>
                   {!running && !!a.key_findings.length && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">{a.key_findings.map((k, i) => <li key={i}>{k}</li>)}</ul>}
                   {!running && <div className="mt-3 empty:hidden"><InsightList items={a.insights} /></div>}
-                  {!running && <p className="mt-2 text-2xs text-faint">{a.kind === "revisualize" ? "Re-drawn from the previous answer's data; no new query." : absent ? "Concluded only after checking every filter against the database (evidence below)." : a.summary_source === "computed" ? "Computed from the result (the model's summary had a number not in the data)." : "Every number was checked against the result."}</p>}
+                  {!running && <p className="mt-2 text-2xs text-faint">{a.kind === "revisualize" ? "Re-drawn from the previous answer's data; no new query." : absent ? "Concluded only after checking every filter against the database (evidence below)." : a.summary_source === "computed" ? "Computed from the result (the model's summary had a number not in the data)." : "The numbers in this text match the query result. That doesn't prove the query understood your question: check the SQL if it matters."}</p>}
                 </div>
               ) : running ? (
                 <div className="space-y-2"><div className="shimmer h-4 w-3/4 rounded bg-surface-2/60" /><div className="shimmer h-4 w-1/2 rounded bg-surface-2/60" /><p className="text-xs text-faint">The answer appears here as soon as the query has run.</p></div>

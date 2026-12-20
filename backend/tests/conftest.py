@@ -74,6 +74,7 @@ class Script:
 
     def __init__(self):
         self.calls: list[str] = []
+        self.llm: FakeLLM | None = None      # its .calls also record the temperature of each call
         self.queue: list[dict] = []
         self.follow_up: dict = {"thought": "It refines the previous question.", "is_follow_up": True, "standalone_question": ""}
         self.prompts: list[str] = []
@@ -149,7 +150,7 @@ def script() -> Script:
 
 @pytest.fixture
 async def app(settings, script):
-    fake = FakeLLM(script)
+    fake = script.llm = FakeLLM(script)
     a = create_app(settings, Overrides(llm=fake, sql_llm=fake, init_db=False))
     async with a.router.lifespan_context(a):
         yield a

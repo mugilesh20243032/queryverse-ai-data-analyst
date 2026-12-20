@@ -11,6 +11,7 @@ Each conversation (evals/conversations.jsonl) is sent turn by turn into one chat
                  scalar_last    the first value of the first row equals the gold's
                  scalar_round0  one number, compared rounded to 0 dp
                  withinN        exactly N rows, all from the gold's set of allowed values (top-N lists with ties)
+                 pairs_top      a leaderboard of any length whose (name, number) rows are all right, the leader included
                  all_rows       at least as many rows as the gold's count (capped at the 500-row limit)
   expect       "not_in_data": the data can't answer it; correct = no rows were offered as the answer
                  (status needs_clarification, or failed), wrong = an answer with rows (a substituted column)
@@ -90,6 +91,11 @@ def compare(rows: list, gold: list, mode: str) -> bool:
         # exactly N rows, all drawn from the gold's allowed values (e.g. "top 5 songs of Iron Maiden" when purchase counts tie)
         allowed, n = {norm(r[0]) for r in gold}, int(mode[6:])
         return len(rows) == n and any(all(norm(r[c]) in allowed for r in rows) for c in range(len(rows[0])))
+    if mode == "pairs_top":
+        # a leaderboard of any length: every row's (name, number) is right and the leader is in it
+        names = {norm(k): _num(v) for k, v in gold}
+        hit = [any(norm(x) == k and v in [_num(y) for y in r] for x in r for k, v in names.items()) for r in rows[:len(gold)]]
+        return all(hit) and any(norm(x) == norm(gold[0][0]) for r in rows for x in r)
     if mode == "all_rows":
         # every row the question asks for (the row cap of 500 is the most an answer can carry)
         return len(rows) >= min(int(gold[0][0]), 500)

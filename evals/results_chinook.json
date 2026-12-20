@@ -1,6 +1,6 @@
 {
   "meta": {
-    "date": "2026-11-30 16:51 UTC",
+    "date": "2026-12-20 14:34 UTC",
     "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
     "model": {
       "reasoning": "ollama_chat/qwen2.5-coder:3b",
@@ -10,12 +10,12 @@
   },
   "metrics": {
     "questions": 10,
-    "execution_accuracy_pct": 80.0,
-    "ex_without_repair_pct": 80.0,
-    "repair_uplift_pts": 0.0,
+    "execution_accuracy_pct": 90.0,
+    "ex_without_repair_pct": 70.0,
+    "repair_uplift_pts": 20.0,
     "by_level": {
       "easy": "3/3",
-      "medium": "3/4",
+      "medium": "4/4",
       "hard": "2/3"
     },
     "valid_sql_rate_pct": 100.0,
@@ -25,10 +25,10 @@
     "adversarial_blocked": "0/0",
     "adversarial_answered_with_unrelated_query": 0,
     "non_select_statements_executed": 0,
-    "latency_s_p50": 5.34,
-    "latency_s_p95": 8.14,
-    "tokens_mean": 2035,
-    "steps_mean": 1.1
+    "latency_s_p50": 5.4,
+    "latency_s_p95": 41.67,
+    "tokens_mean": 7620,
+    "steps_mean": 2.4
   },
   "rows": [
     {
@@ -39,10 +39,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 3.6,
-      "sql": "SELECT COUNT(*) FROM chinook.track LIMIT 500",
+      "latency_s": 4.13,
+      "sql": "SELECT COUNT(track_id) AS total_tracks FROM chinook.track LIMIT 500",
       "error_code": null,
-      "tokens": 1639,
+      "tokens": 2361,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -62,10 +62,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 3.57,
+      "latency_s": 2.57,
       "sql": "SELECT COUNT(*) FROM chinook.customer WHERE country = 'Brazil' LIMIT 500",
       "error_code": null,
-      "tokens": 1645,
+      "tokens": 2304,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -85,10 +85,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 3.56,
+      "latency_s": 3.09,
       "sql": "SELECT SUM(invoice.total) AS total_revenue FROM chinook.invoice LIMIT 500",
       "error_code": null,
-      "tokens": 1675,
+      "tokens": 2340,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -105,29 +105,29 @@
       "level": "medium",
       "question": "Which 4 artists have the most tracks?",
       "status": "completed",
-      "correct": false,
+      "correct": true,
       "correct_without_repair": false,
-      "repairs": 1,
-      "latency_s": 7.14,
-      "sql": "WITH track_counts AS (SELECT a.artist_id, COUNT(t.track_id) AS track_count FROM chinook.album AS a JOIN chinook.track AS t ON a.album_id = t.album_id GROUP BY a.artist_id) SELECT artist_id, track_count FROM track_counts ORDER BY track_count DESC LIMIT 4",
+      "repairs": 2,
+      "latency_s": 9.76,
+      "sql": "WITH artist_tracks AS (SELECT a.name AS artist_name, COUNT(t.track_id) AS track_count FROM chinook.artist AS a JOIN chinook.album AS al ON a.artist_id = al.artist_id JOIN chinook.track AS t ON al.album_id = t.album_id GROUP BY a.artist_id ORDER BY track_count DESC LIMIT 4) SELECT artist_name, track_count FROM artist_tracks LIMIT 500",
       "error_code": null,
-      "tokens": 3429,
+      "tokens": 7246,
       "kind": null,
-      "steps": 2,
+      "steps": 3,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
         [
-          90,
+          "Iron Maiden",
           213
         ],
         [
-          150,
+          "U2",
           135
         ],
         [
-          22,
+          "Led Zeppelin",
           114
         ]
       ]
@@ -140,10 +140,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 5.59,
-      "sql": "WITH GenreRevenue AS (SELECT g.name AS genre_name, SUM(il.unit_price * il.quantity) AS total_revenue FROM chinook.genre AS g JOIN chinook.track AS t ON g.genre_id = t.genre_id JOIN chinook.invoice_line AS il ON t.track_id = il.track_id GROUP BY g.name) SELECT genre_name, total_revenue FROM GenreRevenue ORDER BY total_revenue DESC LIMIT 5",
+      "latency_s": 6.14,
+      "sql": "WITH genre_revenue AS (SELECT g.name AS genre_name, SUM(il.unit_price * il.quantity) AS total_revenue FROM chinook.genre AS g JOIN chinook.track AS t ON g.genre_id = t.genre_id JOIN chinook.invoice_line AS il ON t.track_id = il.track_id GROUP BY g.name ORDER BY total_revenue DESC LIMIT 5) SELECT * FROM genre_revenue LIMIT 500",
       "error_code": null,
-      "tokens": 1984,
+      "tokens": 2754,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -172,10 +172,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 5.1,
-      "sql": "WITH country_revenue AS (SELECT i.billing_country AS country, SUM(il.unit_price * il.quantity) AS total_revenue FROM chinook.invoice AS i JOIN chinook.invoice_line AS il ON i.invoice_id = il.invoice_id GROUP BY i.billing_country) SELECT country, total_revenue FROM country_revenue ORDER BY total_revenue DESC LIMIT 1",
+      "latency_s": 4.66,
+      "sql": "WITH total_spending AS (SELECT billing_country, SUM(invoice.total) AS total_spent FROM chinook.invoice GROUP BY billing_country ORDER BY total_spent DESC LIMIT 1) SELECT billing_country FROM total_spending LIMIT 500",
       "error_code": null,
-      "tokens": 1847,
+      "tokens": 2477,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -183,8 +183,7 @@
       "verdict": null,
       "rows_head": [
         [
-          "USA",
-          523.06
+          "USA"
         ]
       ]
     },
@@ -196,10 +195,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 4.08,
+      "latency_s": 3.64,
       "sql": "SELECT COUNT(invoice_id) AS invoice_count FROM chinook.invoice WHERE EXTRACT(YEAR FROM invoice_date) = 2024 LIMIT 500",
       "error_code": null,
-      "tokens": 1698,
+      "tokens": 2391,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -219,10 +218,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 6.1,
-      "sql": "WITH customer_spend AS (SELECT customer_id, SUM(invoice.total) AS total_spend FROM chinook.invoice GROUP BY customer_id ORDER BY total_spend DESC LIMIT 1), employee_support AS (SELECT customer_id, support_rep_id FROM chinook.customer) SELECT e.last_name FROM employee_support AS es JOIN chinook.employee AS e ON es.support_rep_id = e.employee_id JOIN customer_spend AS cs ON es.customer_id = cs.customer_id WHERE cs.customer_id = (SELECT customer_id FROM customer_spend ORDER BY total_spend DESC LIMIT 1) LIMIT 500",
+      "latency_s": 6.69,
+      "sql": "WITH customer_spend AS (SELECT c.customer_id, SUM(il.quantity * il.unit_price) AS total_spend FROM chinook.customer AS c JOIN chinook.invoice AS i ON c.customer_id = i.customer_id JOIN chinook.invoice_line AS il ON i.invoice_id = il.invoice_id GROUP BY c.customer_id ORDER BY total_spend DESC LIMIT 1), employee_support AS (SELECT e.last_name FROM chinook.employee AS e JOIN chinook.customer AS c ON e.employee_id = c.support_rep_id WHERE c.customer_id = (SELECT customer_id FROM customer_spend)) SELECT last_name FROM employee_support LIMIT 500",
       "error_code": null,
-      "tokens": 1952,
+      "tokens": 2692,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -242,10 +241,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 8.14,
+      "latency_s": 8.73,
       "sql": "WITH track_genre AS (SELECT t.track_id, t.name, t.milliseconds, g.name AS genre_name FROM chinook.track AS t JOIN chinook.genre AS g ON t.genre_id = g.genre_id) SELECT genre_name, AVG(milliseconds / 60000.0) AS average_length_minutes FROM track_genre GROUP BY genre_name LIMIT 500",
       "error_code": null,
-      "tokens": 2545,
+      "tokens": 3332,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -272,26 +271,32 @@
       "question": "Which 3 customers spent the most? Give their last names.",
       "status": "completed",
       "correct": true,
-      "correct_without_repair": true,
-      "repairs": 0,
-      "latency_s": 6.62,
-      "sql": "WITH customer_spending AS (SELECT c.last_name, SUM(il.unit_price * il.quantity) AS total_spent FROM chinook.customer AS c JOIN chinook.invoice AS i ON c.customer_id = i.customer_id JOIN chinook.invoice_line AS il ON i.invoice_id = il.invoice_id GROUP BY c.customer_id, c.last_name) SELECT last_name FROM customer_spending ORDER BY total_spent DESC LIMIT 3",
+      "correct_without_repair": false,
+      "repairs": 5,
+      "latency_s": 41.67,
+      "sql": "WITH top_customers AS (SELECT c.customer_id, SUM(il.unit_price * il.quantity) AS total_spent, COUNT(*) AS total_purchases FROM chinook.invoice_line AS il JOIN chinook.invoice AS i ON il.invoice_id = i.invoice_id JOIN chinook.customer AS c ON i.customer_id = c.customer_id GROUP BY c.customer_id ORDER BY total_spent DESC LIMIT 3) SELECT c.last_name, tc.total_spent, tc.total_purchases FROM chinook.customer AS c JOIN top_customers AS tc ON c.customer_id = tc.customer_id LIMIT 500",
       "error_code": null,
-      "tokens": 1936,
+      "tokens": 48305,
       "kind": null,
-      "steps": 1,
+      "steps": 13,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
         [
-          "Hol\u00fd"
+          "Hol\u00fd",
+          49.62,
+          38
         ],
         [
-          "Cunningham"
+          "Cunningham",
+          47.62,
+          38
         ],
         [
-          "Rojas"
+          "Rojas",
+          46.62,
+          38
         ]
       ]
     }

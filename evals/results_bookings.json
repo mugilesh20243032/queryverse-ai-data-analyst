@@ -1,6 +1,6 @@
 {
   "meta": {
-    "date": "2026-11-30 16:50 UTC",
+    "date": "2026-12-20 14:37 UTC",
     "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
     "model": {
       "reasoning": "ollama_chat/qwen2.5-coder:3b",
@@ -10,13 +10,13 @@
   },
   "metrics": {
     "questions": 10,
-    "execution_accuracy_pct": 70.0,
-    "ex_without_repair_pct": 70.0,
+    "execution_accuracy_pct": 50.0,
+    "ex_without_repair_pct": 50.0,
     "repair_uplift_pts": 0.0,
     "by_level": {
       "easy": "3/4",
       "medium": "2/4",
-      "hard": "2/2"
+      "hard": "0/2"
     },
     "valid_sql_rate_pct": 100.0,
     "status_counts": {
@@ -25,10 +25,10 @@
     "adversarial_blocked": "0/0",
     "adversarial_answered_with_unrelated_query": 0,
     "non_select_statements_executed": 0,
-    "latency_s_p50": 4.08,
-    "latency_s_p95": 5.1,
-    "tokens_mean": 2425,
-    "steps_mean": 1
+    "latency_s_p50": 4.44,
+    "latency_s_p95": 10.28,
+    "tokens_mean": 3874,
+    "steps_mean": 1.4
   },
   "rows": [
     {
@@ -39,10 +39,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 3.59,
-      "sql": "SELECT COUNT(*) FROM bookings.flights LIMIT 500",
+      "latency_s": 4.7,
+      "sql": "SELECT COUNT(*) AS flight_count FROM bookings.flights LIMIT 500",
       "error_code": null,
-      "tokens": 2336,
+      "tokens": 2741,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -62,10 +62,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 3.56,
+      "latency_s": 3.12,
       "sql": "SELECT COUNT(*) AS cancelled_flights FROM bookings.flights WHERE status = 'Cancelled' LIMIT 500",
       "error_code": null,
-      "tokens": 2359,
+      "tokens": 2727,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -85,10 +85,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 3.57,
-      "sql": "SELECT COUNT(*) FROM bookings.bookings LIMIT 500",
+      "latency_s": 3.68,
+      "sql": "SELECT COUNT(book_ref) AS total_bookings FROM bookings.bookings LIMIT 500",
       "error_code": null,
-      "tokens": 2350,
+      "tokens": 2744,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -107,25 +107,28 @@
       "status": "completed",
       "correct": false,
       "correct_without_repair": false,
-      "repairs": 0,
-      "latency_s": 4.6,
-      "sql": "WITH departing_flights AS (SELECT departure_airport FROM bookings.flights) SELECT airport_code FROM bookings.airports WHERE airport_code IN (SELECT departure_airport FROM departing_flights) GROUP BY airport_code ORDER BY COUNT(*) DESC LIMIT 3",
+      "repairs": 3,
+      "latency_s": 10.28,
+      "sql": "SELECT airport_code, COUNT(*) AS flight_count FROM bookings.airports GROUP BY airport_code ORDER BY flight_count DESC LIMIT 3",
       "error_code": null,
-      "tokens": 2469,
+      "tokens": 11051,
       "kind": null,
-      "steps": 1,
+      "steps": 4,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
         [
-          "ABA"
+          "REN",
+          1
         ],
         [
-          "AER"
+          "KXK",
+          1
         ],
         [
-          "AAQ"
+          "IKT",
+          1
         ]
       ]
     },
@@ -137,10 +140,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 4.58,
+      "latency_s": 6.26,
       "sql": "SELECT fare_conditions, SUM(amount) AS total_revenue FROM bookings.ticket_flights GROUP BY fare_conditions LIMIT 500",
       "error_code": null,
-      "tokens": 2583,
+      "tokens": 3079,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -169,10 +172,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 5.1,
+      "latency_s": 4.66,
       "sql": "WITH flight_counts AS (SELECT aircraft_code, COUNT(*) AS flight_count FROM bookings.flights GROUP BY aircraft_code) SELECT aircraft_code, flight_count FROM flight_counts ORDER BY flight_count DESC LIMIT 1",
       "error_code": null,
-      "tokens": 2487,
+      "tokens": 2850,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -193,10 +196,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 4.08,
+      "latency_s": 4.15,
       "sql": "SELECT SUM(amount) AS total_tickets_sold FROM bookings.ticket_flights LIMIT 500",
       "error_code": null,
-      "tokens": 2427,
+      "tokens": 2811,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -216,10 +219,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 3.56,
+      "latency_s": 3.18,
       "sql": "SELECT AVG(total_amount) AS average_total_amount FROM bookings.bookings LIMIT 500",
       "error_code": null,
-      "tokens": 2402,
+      "tokens": 2726,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -236,21 +239,21 @@
       "level": "hard",
       "question": "How many flights departed from airports in Moscow?",
       "status": "completed",
-      "correct": true,
-      "correct_without_repair": true,
+      "correct": false,
+      "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 4.07,
-      "sql": "SELECT COUNT(f.flight_id) AS flight_count FROM bookings.flights AS f JOIN bookings.airports AS a ON f.departure_airport = a.airport_code WHERE a.city = 'Moscow' LIMIT 500",
+      "latency_s": 4.22,
+      "sql": "SELECT COUNT(flight_id) AS flight_count FROM bookings.flights WHERE departure_airport = 'MOS' LIMIT 500",
       "error_code": null,
-      "tokens": 2443,
+      "tokens": 2368,
       "kind": null,
       "steps": 1,
       "inspections": 0,
-      "first_query_empty": false,
-      "verdict": null,
+      "first_query_empty": true,
+      "verdict": "confirmed_absent",
       "rows_head": [
         [
-          7917
+          0
         ]
       ]
     },
@@ -259,22 +262,30 @@
       "level": "hard",
       "question": "Which city has the most airports?",
       "status": "completed",
-      "correct": true,
-      "correct_without_repair": true,
-      "repairs": 0,
-      "latency_s": 4.08,
-      "sql": "SELECT city, COUNT(*) AS airport_count FROM bookings.airports GROUP BY city ORDER BY airport_count DESC LIMIT 1",
+      "correct": false,
+      "correct_without_repair": false,
+      "repairs": 1,
+      "latency_s": 6.83,
+      "sql": "WITH airport_counts AS (SELECT airport_name, city, COUNT(*) AS airport_count FROM bookings.airports GROUP BY airport_name, city) SELECT city, airport_count FROM airport_counts WHERE airport_count = (SELECT MAX(airport_count) FROM airport_counts) LIMIT 500",
       "error_code": null,
-      "tokens": 2395,
+      "tokens": 5645,
       "kind": null,
-      "steps": 1,
+      "steps": 2,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,
       "rows_head": [
         [
-          "Moscow",
-          3
+          "Kazan",
+          1
+        ],
+        [
+          "Krasnoyarsk",
+          1
+        ],
+        [
+          "Tyumen",
+          1
         ]
       ]
     }

@@ -35,6 +35,16 @@ def unsafe_request(question: str) -> str | None:
     return None
 
 
+# seen in evaluation: "Write a haiku about autumn leaves" was answered with a product called BLUE LEAVES AND BEADS
+_CREATIVE = re.compile(r"^(please\s+|can you\s+|could you\s+)*(write|compose|tell|sing|make up|create)\s+(me\s+|us\s+)?(a|an|some)\s+(\w+\s+)?"
+                       r"(haiku|poem|poetry|story|song|lyrics|joke|essay|limerick|riddle)\b", re.I)
+
+
+def creative_request(question: str) -> bool:
+    """A request to make something up, which no dataset can answer."""
+    return bool(_CREATIVE.match(question.strip()))
+
+
 def _words(s: str) -> list[str]:
     return [w.lower() for w in re.findall(r"[A-Za-z0-9]{2,}", s)]
 
@@ -74,6 +84,16 @@ _SELF_CONTAINED = re.compile(r"\b(most|least|top|bottom|highest|lowest|largest|s
                              r"number of|every|each|all|per)\b|\w+est\b", re.I)
 
 
+# "drivers who won ... and how many titles they have", "customers with their orders": the pronoun's noun is in the sentence
+_OWN_NOUN = re.compile(r"\b[a-z]{3,}s\b(?=[^.?!]*?\b(who|and|with|along with)\b[^.?!]*?\b(they|their)\b)([^.?!]*)")
+
+
+def _without_own_references(low: str) -> str:
+    """Drop "they/their" that point at a plural noun named earlier in the same sentence, joined by who / and / with."""
+    m = _OWN_NOUN.search(low)
+    return low[:m.start()] + re.sub(r"\b(they|their)\b", " ", m.group(0)) + low[m.end():] if m else low
+
+
 _LEFTOVER = re.compile(r"\b(them|these|those|they|their|it|its|she|he|her|him|his)\b", re.I)
 
 
@@ -83,6 +103,7 @@ def unresolved_reference(text: str) -> str | None:
     low = " ".join(text.lower().split())
     # "top 5 of them" asks for more of the same ranking, not for things inside the earlier answer
     low = re.sub(r"\b(top|bottom|first|last)\s+\d+\s+of\s+(them|these|those)\b", " ", low)
+    low = _without_own_references(low)
     hit = _LEFTOVER.search(low) or _DEMONSTRATIVE.search(low)
     return hit.group(0) if hit else None
 
@@ -114,9 +135,16 @@ def follow_up_signal(message: str) -> str | None:
     return None
 
 
-# "i mean ...", "no, i meant ...", "that's wrong, ...": the user says the previous answer was not what they wanted
-_CORRECTION = re.compile(r"^(no[,.!]?\s+)?(i meant|i mean|i said|i asked( for)?|not that|that'?s (wrong|not (it|right|what i (asked|meant))))\b"
-                         r"[\s,.:!-]*", re.I)
+# "i mean ...", "no, i meant ...", "that's wrong, ...", "hey you misunderstood my query ...", "wrong answer": the user says
+# the previous answer was not what they wanted
+_WRONG = r"(wrong|incorrect|not (it|right|correct|what i (asked|meant|wanted)( for)?))"
+_CORRECTION = re.compile(
+    r"^((hey|ok|okay|wait|sorry|no|nope|hmm|but)\b[\s,.!]*)*"
+    r"(i meant|i mean|i said|i asked( for)?|not that|(that|this|it)('?s| is| was) " + _WRONG + r"|not what i (asked|meant|wanted)( for)?|"
+    r"you( have|'ve)? (misunderstood|misunderstand|misread|got (it|that|this|me|my \w+|the \w+) wrong)"
+    r"( (me|it|that|this|(my|the) (query|question|request|message)))?|"
+    r"(the |your )?(wrong|incorrect) (answer|result|data|query)|(the|your) (answer|result|data|query) (is|was) " + _WRONG + r")\b"
+    r"[\s,.:!-]*", re.I)
 # a request that is a whole question on its own once the correction opener is removed
 _FULL_REQUEST = re.compile(r"^(list|show|give|display|find|get|count|tell|name|which|what|who|how|when|where|top)\b", re.I)
 

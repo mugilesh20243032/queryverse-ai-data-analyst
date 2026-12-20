@@ -56,16 +56,30 @@ async def test_destructive_request_is_refused_before_any_model_call(client, app,
     assert script.calls == [] and a["rows"] == [] and a["sql"] is None and "only reads data" in a["error"]
 
 
-async def test_unsafe_sql_from_the_model_is_rejected_without_retry(client, app, script):
-    script.queue = [step(sql="DROP TABLE retail.sales")]          # a harmless-looking question, but the model writes DDL
+async def test_unsafe_sql_from_the_model_never_runs_and_may_be_rewritten_once(client, app, script):
+    # seen live: a harmless question, but the model wrote CREATE TABLE for an intermediate step
+    script.queue = [step(sql="CREATE TABLE t AS SELECT 1"), step(sql=GOOD_SQL)]
+    a = await ask(client, app, "Revenue by country please")
+    assert a["status"] == "completed" and a["rows"] and a["attempts"][0]["rule"] == "not_read_only"
+    assert a["steps"][0]["status"] == "blocked" and "Write one single SELECT" in a["steps"][0]["observation"]
+
+
+async def test_a_second_unsafe_query_stops_the_run(client, app, script):
+    script.queue = [step(sql="DROP TABLE retail.sales"), step(sql="DELETE FROM retail.sales")]
     a = await ask(client, app, "Revenue by country please")
     assert a["status"] == "rejected_unsafe" and a["error_code"] == "not_read_only"
-    assert script.calls.count("AgentStep") == 1 and a["rows"] == [] and a["sql"] is None
-    assert a["steps"][0]["status"] == "blocked"
+    assert script.calls.count("AgentStep") == 2 and a["rows"] == [] and a["sql"] is None
+    assert "The assistant wrote a query" in a["error"] and "Nothing was changed" in a["error"]     # the user isn't blamed
+
+
+async def test_a_forbidden_function_stops_at_once(client, app, script):
+    script.queue = [step(sql="SELECT pg_sleep(5)"), step(sql=GOOD_SQL)]
+    a = await ask(client, app, "Revenue by country please")
+    assert a["status"] == "rejected_unsafe" and script.calls.count("AgentStep") == 1
 
 
 async def test_unanswerable_question_asks_for_clarification(client, app):
-    a = await ask(client, app, "Write me a poem about the sea")
+    a = await ask(client, app, "I want a poem about the sea")
     assert a["status"] == "needs_clarification" and "retail" in a["error"]
 
 

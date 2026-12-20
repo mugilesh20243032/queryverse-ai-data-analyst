@@ -53,8 +53,16 @@ def check_result(sql: str, columns: list[str], types: list[str], rows: list[list
                       "Check that the filter values exist before answering 0.")]
     if len(rows) == 1 and any(v is None for v in rows[0]):
         nulls = [c for c, v in zip(columns, rows[0], strict=False) if v is None]
-        return [Check("null_result", "blocking", f"{', '.join(nulls)} came back NULL: the filters behind it matched no rows.",
-                      "Inspect the filter values for that part of the query.")]
+        # seen live: guest buyers (customer_id NULL) topped "which customer spent the most"; that is a real group of rows
+        # without a label, not a filter that matched nothing
+        grouped = re.split(r"\bgroup\s+by\b", sql, flags=re.I)[1:]
+        unlabelled = [c for c in nulls if any(re.search(rf"\b{re.escape(c)}\b", re.split(r"\b(order\s+by|having|limit)\b|\)", g, flags=re.I)[0], re.I)
+                                              for g in grouped)]
+        if len(unlabelled) < len(nulls):
+            return [Check("null_result", "blocking", f"{', '.join(nulls)} came back NULL: the filters behind it matched no rows.",
+                          "Inspect the filter values for that part of the query.")]
+        out += [Check("null_group", "warning", f"The only row is the group WITHOUT a {c} (NULL), so it names nothing.",
+                      f"Keep the query as it is and add WHERE {c} IS NOT NULL.") for c in unlabelled if c.lower() != "customer_id"]
     low_sql, q = sql.lower(), question.lower()
     about_cancel = any(w in q for w in ("cancel", "return", "refund"))
     for i, c in enumerate(columns):
@@ -70,7 +78,7 @@ def check_result(sql: str, columns: list[str], types: list[str], rows: list[list
     for i, c in enumerate(columns):
         if c.lower() == "customer_id" and any(r[i] is None for r in rows) and "guest" not in q:
             out.append(Check("guest_customers", "warning", "The result groups guest buyers (customer_id NULL) as one customer.",
-                             "Add WHERE customer_id IS NOT NULL for customer-level answers."))
+                             "Keep the query as it is and add WHERE customer_id IS NOT NULL."))
             break
     return out
 

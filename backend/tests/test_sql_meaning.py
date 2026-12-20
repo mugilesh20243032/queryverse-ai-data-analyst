@@ -256,3 +256,90 @@ async def test_a_join_of_two_different_ids_gets_a_warning_and_a_repair(client, a
     assert e["status"] == "completed" and e["rows"][0] == ["Ada", "Reds"]
     warn = e["steps"][0]
     assert warn["status"] == "warning" and "players.player_id = teams.team_id" in warn["observation"]
+
+
+# ------------------------------------------------------------------ the championship chat (2026-12-20)
+def test_you_misunderstood_is_a_correction():
+    assert correction("hey you misunderstood my query i asked based on the championship win") == "i asked based on the championship win"
+    for m in ("wrong answer", "that's incorrect", "Sorry, you got it wrong", "not what i asked", "the answer is wrong", "ok wait, i meant teams"):
+        assert correction(m) is not None, m
+    for m in ("which orders have the wrong address", "ok list the drivers", "how many wrong answers are there", "no customers in france?",
+              "hey show the drivers", "that is the question"):
+        assert correction(m) is None, m
+
+
+def test_they_inside_a_complete_sentence_is_not_a_reference():
+    from app.services.intent import unresolved_reference
+    assert unresolved_reference("List the top 10 drivers who have won the championship and how many titles they have won") is None
+    assert unresolved_reference("Show customers with their orders") is None
+    assert unresolved_reference("Which teams did they drive for?") == "they"
+    assert unresolved_reference("List the songs and who wrote them") == "them"
+
+
+def test_answer_labels_join_first_and_last_names():
+    from app.services.memory import answer_labels
+    c = {"status": "completed", "columns": ["forename", "surname", "titles"], "types": ["text", "text", "int"],
+         "rows": [["Alain", "Prost", 4], ["Ayrton", "Senna", 3]], "row_count": 2}
+    assert answer_labels(c) == ["Alain Prost", "Ayrton Senna"]
+
+
+async def test_a_complete_question_unrelated_to_the_turn_is_not_asked_about(client, app, script):
+    h = await login(client)
+    cid = (await client.post("/api/v1/conversations", json={}, headers=h)).json()["id"]
+    await chat_turn(client, app, cid, "Revenue by country", h)
+    script.follow_up = {"thought": "Uses turn 1.", "is_follow_up": True, "refers_to_turn": 1,
+                        "standalone_question": "How many products were sold in those countries?"}
+    script.queue = [step(sql="SELECT COUNT(*) AS n FROM retail.products")]
+    e = await chat_turn(client, app, cid, "how many products are there?", h)
+    assert e["status"] == "completed" and e["kind"] == "question" and e["context_turns"] == []
+
+
+async def test_you_misunderstood_never_reruns_the_rejected_query(client, app, script):
+    h = await login(client)
+    cid = (await client.post("/api/v1/conversations", json={}, headers=h)).json()["id"]
+    script.queue = [step(sql=GOOD_SQL)]
+    await chat_turn(client, app, cid, "Revenue by country", h)
+    script.follow_up = {"thought": "", "is_follow_up": True, "refers_to_turn": 1, "standalone_question": "How many orders per country?"}
+    script.queue = [step(sql=GOOD_SQL), step(sql=GOOD_SQL + " LIMIT 10")]
+    e = await chat_turn(client, app, cid, "hey you misunderstood my query, orders not money", h)
+    assert e["attempts"][0]["rule"] == "same_as_rejected" and e["status"] == "completed"
+    assert any("orders not money" in p for p in script.prompts[-4:])                 # the agent sees the user's own words
+
+
+def test_a_driver_id_is_not_an_answer_when_the_table_has_a_surname():
+    from types import SimpleNamespace as N
+
+    from app.agents.graph import ids_only
+    cat = N(tables={"drivers": N(kind="table", columns=[N(name="driver_id"), N(name="forename"), N(name="surname")])})
+    assert ids_only("Which driver has won the most races?", ["driver_id", "race_wins"], ["int", "int"], cat) == ["driver_id"]
+    assert ids_only("How many wins per driver?", ["driver_id", "race_wins"], ["int", "int"], cat) == ["driver_id"]
+    from app.agents.graph import name_hint
+    cat.tables["drivers"].name = "drivers"
+    assert name_hint("driver_id", cat) == "Join drivers on driver_id and also return drivers.forename, drivers.surname."
+
+
+def test_a_group_without_a_label_is_not_an_empty_filter():
+    from app.services.investigation import check_result
+    q = "SELECT customer_id, SUM(line_total) AS spent FROM retail.sales GROUP BY customer_id ORDER BY spent DESC LIMIT 1"
+    checks = check_result(q, ["customer_id", "spent"], ["int", "numeric"], [[None, 1500.0]], "Which customer spent the most?")
+    assert [(c.code, c.severity) for c in checks] == [("guest_customers", "warning")] and "IS NOT NULL" in checks[0].hint
+    q = "SELECT composer, COUNT(*) AS n FROM chinook.track GROUP BY composer ORDER BY n DESC LIMIT 1"
+    assert [c.code for c in check_result(q, ["composer", "n"], ["text", "int"], [[None, 977]])] == ["null_group"]
+    q = "SELECT SUM(a) AS a, COUNT(*) AS n FROM t GROUP BY b"
+    assert [c.code for c in check_result(q, ["a", "n"], ["int", "int"], [[None, 3]])] == ["null_result"]
+
+
+def test_creative_requests_are_not_data_questions():
+    from app.services.intent import creative_request
+    assert creative_request("Write a haiku about autumn leaves.") and creative_request("please tell me a funny joke")
+    assert not creative_request("Tell me the top song") and not creative_request("Which artist wrote a song called One?")
+    assert not creative_request("create a chart of songs by genre")
+
+
+async def test_a_repeated_query_gets_a_warmer_next_try(client, app, script):
+    # seen live: at temperature 0 the model resent the same rejected query 13 times until the budget ended
+    bad = "SELECT name FROM retail.invoices"
+    script.queue = [step(sql=bad), step(sql=bad), step(sql=bad), step(sql=GOOD_SQL)]
+    a = await ask_in(client, app, "Revenue by country please")
+    assert a["status"] == "completed"
+    assert [c["temperature"] for c in script.llm.calls if c["schema"] == "AgentStep"] == [None, None, 0.5, 0.8]

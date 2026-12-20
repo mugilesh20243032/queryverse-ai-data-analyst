@@ -29,7 +29,8 @@ from .graph import Deps, _usage, build_graph, safe_error, turn_input
 log = get_logger("runner")
 
 MESSAGES = {
-    "rejected_unsafe": "This request was blocked: only read-only questions about the dataset are allowed.",
+    "rejected_unsafe": "The assistant wrote a query that isn't a plain read of this dataset, so it was not run. Nothing was changed. "
+                       "Try asking again in other words.",
     "failed": "Couldn't find a working query within the investigation budget.",
 }
 

@@ -21,6 +21,7 @@ class Settings(CommonSettings):
     # one model for every step by default: with 4 GB VRAM Ollama keeps one model loaded, so mixing models costs a swap per question
     llm_model: str = "ollama_chat/qwen2.5-coder:3b"
     sql_llm_model: str = "ollama_chat/qwen2.5-coder:3b"
+    llm_num_ctx: int | None = 8192      # schema + column meanings + chat + steps: up to ~4000 tokens before the first step
     max_rows: int = 500
     query_timeout_ms: int = 5000
     max_repairs: int = 2            # legacy name: kept for the /dataset limits block

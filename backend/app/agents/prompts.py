@@ -126,6 +126,12 @@ def agent_messages(question: str, catalog_text: str, schema: str, data_facts: st
     return msgs
 
 
+def correction_note(message: str) -> str:
+    """The user's own words when they said an answer was wrong: the rewritten question can lose what they objected to."""
+    return ("The user said the previous answer was wrong. Their words are below: answer what they say they want, not what they say they don't want.\n"
+            + wrap_untrusted("user_correction", message, 600))
+
+
 def redo_note(prev: dict[str, Any]) -> str:
     """The user asked an earlier turn again: tell the agent what that turn answered, so this answer differs."""
     if prev.get("status") == "completed" and prev.get("columns"):

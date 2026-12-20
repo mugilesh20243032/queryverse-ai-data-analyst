@@ -47,7 +47,7 @@ When a query comes back empty or suspicious, the agent doesn't stop or guess. It
     - you wrote a complete request ("list out all the drivers name") and the model tied it to an earlier turn ("…in the top three overall"): new question, or about that answer?
     - with the optional meaning check: the question has two meanings in this data ("champions": most season titles or most points?), or a mismatch is still there after the repair.
   - **Limits:** at most one question per message. A reply is never answered with another question. A clicked option is a complete question with one meaning; a typed reply is joined to the question that was asked. Certain mistakes, like the join above, are repaired silently instead.
-  - **Corrections:** "i mean list out all the drivers name" is that request, not the previous question plus a fix. After "i meant…", the exact query you rejected is refused once ("change what the user objected to").
+  - **Corrections:** "i mean list out all the drivers name" is that request, not the previous question plus a fix. "You misunderstood…", "wrong answer" and "that's not what I asked" count as corrections too, and the agent sees your exact words. After a correction, the exact query you rejected is refused once ("change what the user objected to").
 
     The cancellations warning refuses the first `accept_result`.
   - **Not in the data:** questions about likes, ratings, reviews or founding dates that no table or column records are answered as such, with the closest measure the data has, before any query. The model can also end with `not_in_data` instead of substituting an unrelated column.
@@ -71,7 +71,7 @@ When a query comes back empty or suspicious, the agent doesn't stop or guess. It
   - Exactly one read-only statement.
   - No writes, DDL, `COPY`, `SET` or locking anywhere, CTEs and subqueries included.
   - `retail` tables only; denied functions; column existence checked; `LIMIT` enforced.
-  - **Unsafe SQL is never retried.**
+  - **Unsafe SQL never runs.** If the question itself was harmless but the model wrote something other than one plain SELECT, it may rewrite it once; a second one ends the run. Server functions and other schemas end it at once. The message says the assistant wrote that query, not that you asked for it.
 - **Least-privilege execution:** the `analyst_ro` role has SELECT on `retail` only and `default_transaction_read_only`. Every query runs in a `READ ONLY` transaction with a timeout and is always rolled back.
 - **Question types, decided in code before any query** (`services/question_type.py`). Every answer carries a label in the UI:
   - **Answered** / **Answered with assumptions** (the SQL's assumptions are listed under it).
@@ -149,9 +149,15 @@ Pagila needed three adjustments, all documented in the loader:
 Partitioned tables (Pagila's 26 monthly `payment` partitions) appear once, as their parent. Keys come from `pg_catalog`, so the explorer and Data Browser show real primary and foreign keys.
 
 **BIRD databases** (`datasets/load_bird.py`): real-world databases from the BIRD text-to-SQL benchmark (dev set), converted from SQLite with the same importer the UI uses.
-- BIRD's column descriptions become column comments, which the agent reads.
+- BIRD's column descriptions become column comments, which the agent reads. Wrong ones are replaced by `describe.py`, below.
 - `--evals` turns BIRD's own questions into eval sets. Their gold SQL is transpiled from SQLite with sqlglot, renamed the same way the importer renames identifiers, and kept only if it runs and returns rows: 96 of 110 questions were kept.
 - The three largest dev databases are left out by default (`--only` loads them).
+
+**Column meanings** (`datasets/describe.py`, runs after the loaders on every start): the agent reads PostgreSQL comments as its documentation, so a wrong comment gives wrong answers.
+- Chinook, Northwind, Pagila and Retail's `sales` view had no column descriptions. They have them now, checked against the data.
+- Several BIRD descriptions are wrong and are replaced. Examples: `driver_standings.position` was "position or track of circuits" (it is the place in the championship table after a race); `transactions_1k.price` was a price per unit (it is the total).
+- Two views answer what takes several steps: `season_champions` and `season_constructor_champions` in Formula 1 (leader after the last race of each completed season).
+- `python datasets/describe.py --check` lists columns that have no description.
 
 **Uploading a dataset (Database Manager → "Add your own dataset"):** CSV, TSV, Excel (one table per sheet) or SQLite, up to 200 MB. The import runs in the background (`services/importer.py`, one transaction):
 - **Names:** SQL-safe, with each original name kept as a comment.
@@ -165,21 +171,22 @@ The new dataset is registered without a restart. Uploads are admin-only, CSRF-pr
 **To add a dataset:**
 1. Add an entry (URL, SHA-256, table comments) to `SAMPLES` in `datasets/load_samples.py`.
 2. Add a `DatasetMeta` (title, agent notes, examples) in `backend/app/services/workspaces.py`.
-3. Append the name to `DATASETS` in `.env`.
+3. Describe its columns in `datasets/describe.py`: units, codes, what NULL means, running totals.
+4. Append the name to `DATASETS` in `.env`.
 
 ### How well it works on each dataset
 I wrote 10 questions with hand-written gold SQL for each new dataset. Every gold query was checked against the data, and rankings with ties were rewritten so each question has one right answer. All four sets were then run on the real model: `python evals/run_eval.py --dataset chinook`.
 
 | Dataset | Execution accuracy | Easy · medium · hard | Latency p50 / p95 |
 |---|---|---|---|
-| Retail (40 questions) | 62.5% | 10/10 · 10/15 · 5/15 | 11.8 s / 22.2 s |
-| Chinook (10) | **80%** | 3/3 · 3/4 · 2/3 | 5.3 s / 8.1 s |
-| Northwind (10) | **90%** | 3/3 · 4/5 · 2/2 | 7.9 s / 16.9 s |
-| Pagila (10) | **80%** | 3/4 · 2/3 · 3/3 | 7.9 s / 14.3 s |
-| Airline bookings (10) | **70%** (was 60% before the join-path hints and fare/seat notes) | 3/4 · 2/4 · 2/2 | 4.1 s / 5.1 s |
-| BIRD: 8 databases (96, BIRD's own questions) | **30%** overall: student_club 75%, thrombosis 42%, superhero / toxicology / formula_1 33%, california_schools / debit_card / financial 8% | | 9-19 s p50 |
+| Retail (40 questions) | **75%** | 10/10 · 12/15 · 8/15 | 5.7 s / 13.5 s |
+| Chinook (10) | **90%** | 3/3 · 4/4 · 2/3 | 5.4 s / 41.7 s |
+| Northwind (10) | **90%** | 3/3 · 4/5 · 2/2 | 6.0 s / 11.8 s |
+| Pagila (10) | **80%** | 3/4 · 3/3 · 2/3 | 4.4 s / 12.0 s |
+| Airline bookings (10) | **50%** (70% on 2026-11-30; also 50% on the day's previous version) | 3/4 · 2/4 · 0/2 | 4.4 s / 10.3 s |
+| BIRD: 8 databases (96, BIRD's own questions) | **40%** overall: student_club 67%, financial / toxicology 50%, superhero / debit_card 42%, thrombosis 33%, formula_1 25%, california_schools 8% | | |
 
-Chinook and Bookings were re-run on 2026-11-30 after the schema-hint changes (two identical runs each); the others are from 2026-11-29. With 10 questions, one question is 10 points.
+All sets were re-run on 2026-12-20, after the column descriptions (see *Column descriptions and the championship chat* under Evaluation). With 10 questions, one question is 10 points, and the same version can differ by a question or two between runs.
 
 **What the schema hints do (and don't).** When the model joins on a column a table doesn't have, the rejection now says which table lacks it, which table has the right columns, and how the tables really connect along foreign keys. A path that only meets at a shared parent (e.g. `seats` and `ticket_flights` both point at an aircraft) is flagged as a fan-out, not suggested, with the table that does link (`boarding_passes`). Repeating a rejected query no longer uses up the query budget, and returns the tables' real structure. The 3B model still ignores correct hints on some multi-table questions; for example "business-class seats and their prices" usually fails.
 
@@ -190,7 +197,7 @@ Chinook and Bookings were re-run on 2026-11-30 after the schema-hint changes (tw
   - The hints named the original column names, so they're now rewritten to the imported names.
   - The agent tried to read `information_schema` to find columns. That's still refused, but now as a fixable mistake rather than a hard stop.
 - They moved thrombosis from 33% to 42%; the rest were unchanged.
-- The one remaining "blocked" BIRD case is the model writing `CREATE TABLE ... AS SELECT`, correctly refused.
+- When the model writes `CREATE TABLE ... AS SELECT` for an intermediate step, it is refused and may be rewritten once as a single SELECT.
 
 **Read this honestly.**
 - The new sets are small: 10 questions each, so one question is 10 points. They're also easier than Retail's, with clean keys and no cancellations or guest customers to handle.
@@ -271,7 +278,7 @@ curl -s -H "X-API-Key: dev-only-change-me" -H 'content-type: application/json' l
 ## Tests
 | Layer | Count | Command |
 |---|---|---|
-| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties, CTE column hint, unresolved references, repeated rows, fallback summary, alias and name repair, refused early not-in-data), question types (why, vague, reason not recorded, ranking without its measure, invented counts in summaries), chart profiler and every chart rule, chart agent limited to valid charts, out-of-budget results, GROUP BY repair, computed insights (shares against the uncut total, averages never summed, incomplete periods, month numbers, ratio direction, correlation, missing labels, insight numbers allowed in summaries), deep analysis (trigger words, angle validation, findings kept only when their angle supports them, re-citation, failed and proven-empty angles), auth, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints, why-questions keep their why when the rewrite drops it, chat memory on the checkpointer (thread per chat, trim window, seeding, deletion), the reported superhero chat (bare reference, re-asks redone, count instead of a list, cut-off lists), the meaning of the SQL (joins of two different ids, the description built from the syntax tree, trivial queries, repeats), asking the user (two meanings, a mismatch after its repair, a complete message tied to an earlier turn; best guess first, one question per message, clicked and typed replies), corrections that are a whole request, the rejected query refused once (real Postgres, scripted model) | 336 | `docker compose run --rm --no-deps analyst-api pytest -q` |
+| Backend: validator, read-only role, inspection tools, diagnosis, result checks, agent loop and budgets, chat and chat memory (follow-up rules on the reported chat, memory contents, turn focus, failed turns, not-in-data, wrong table, ids only, ties, CTE column hint, unresolved references, repeated rows, fallback summary, alias and name repair, refused early not-in-data), question types (why, vague, reason not recorded, ranking without its measure, invented counts in summaries), chart profiler and every chart rule, chart agent limited to valid charts, out-of-budget results, GROUP BY repair, computed insights (shares against the uncut total, averages never summed, incomplete periods, month numbers, ratio direction, correlation, missing labels, insight numbers allowed in summaries), deep analysis (trigger words, angle validation, findings kept only when their angle supports them, re-citation, failed and proven-empty angles), auth, data browser, multiple datasets, API, shared library, dataset upload and import, schema/join hints, why-questions keep their why when the rewrite drops it, chat memory on the checkpointer (thread per chat, trim window, seeding, deletion), the reported superhero chat (bare reference, re-asks redone, count instead of a list, cut-off lists), the meaning of the SQL (joins of two different ids, the description built from the syntax tree, trivial queries, repeats), asking the user (two meanings, a mismatch after its repair, a complete message tied to an earlier turn; best guess first, one question per message, clicked and typed replies), corrections that are a whole request, the rejected query refused once (real Postgres, scripted model) | 350 | `docker compose run --rm --no-deps analyst-api pytest -q` |
 | Frontend (Vitest + RTL): answer view, proven-absent card, chart switcher and chart reasons, chart-agent badge, world map with unmatched places, box plot, pareto/box/country-name helpers, answer labels, why notice, suggestion chips, live trace, event folding, pivot/histogram/CSV, login, pipeline-from-events, schema model and inferred relationships, data grid, command palette, follow-up note and not-in-data card, computed insights with how each was calculated, analysis report (angle links, caveats, dropped findings, Markdown export), live per-angle progress, *Needs your choice* with the best guess first | 47 | `cd frontend && npm test` |
 | End-to-end (Playwright, real stack + model): landing, login, overview + schema explorer, Query Studio, chat follow-up with memory, proven no-data, reason not recorded (label + suggestion chip), blocked request, history/monitor/analytics/databases/sign-out, data browser, Chinook workspace, CSV upload, deep analysis, a correction that is a whole request | 14 journeys | `docker compose --profile e2e run --rm e2e` |
 
@@ -440,6 +447,31 @@ Run: 2026-12-15 · same model and hardware · `python evals/run_chat_eval.py [--
   - fixed: the answers name drivers, no longer teams;
   - fixed: "list out all the drivers name" asks *new question or about turn 2?* and then lists all drivers;
   - still wrong: "top three champions" counts races led (`driver_standings.position = 1` over every race) instead of season titles, although the dataset notes now say how a title is counted. 4 of 8 turns are right.
+
+### Column descriptions and the championship chat
+Run: 2026-12-20 · same model and hardware · before = the previous version on the same day. Reported chat: "how many drivers won the championship so far?" and "top 10 with the count" gave Schumacher 121 titles. The data was there; the app was wrong: the descriptions called the standings table "points acquired in each race", so the model counted every race after which a driver led.
+
+| Set | Before | After |
+|---|---|---|
+| Championship chats (`f1_championships.jsonl`, 12 turns, includes the reported chat) | 16.7% | **91.7%** |
+| BIRD, 8 databases (96 questions) | 29.2% (28) | **39.6%** (38) |
+| of which bird_financial | 8% | **50%** |
+| Retail (40) | 75.0% | 75.0% |
+| Chinook, Northwind, Pagila, Bookings (40) | 77.5% (31) | 77.5% (31) |
+| All benchmark, investigation and adversarial questions (196) | 106 | **116** |
+| Conversations, 60 turns (before: 2026-12-15) | 93.3% | 95.0% |
+| Why / vague / not-in-data, 20 turns (before: 2026-12-15) | 95.0% | 95.0% |
+
+What changed: the descriptions and views above; a context window of 8192 tokens (`LLM_NUM_CTX`; Ollama's default of 4096 cut long schemas off); and these agent fixes:
+- **Repeat loop:** at temperature 0 the model resent the same rejected query up to 13 times. Each repeat now raises the temperature of the next try.
+- **False "no rows matched":** when the top group has no label (guest buyers, NULL customer), the agent was told its filter matched nothing. It is now told to leave that group out.
+- An id-only answer names the columns that hold the name; a new complete question that shares nothing with the earlier turn is no longer questioned; creative requests ("write a haiku") are declined in code.
+
+**Read this honestly:**
+- The gain is on the databases whose descriptions were missing or wrong. On the clean datasets, describing every column changed nothing measurable.
+- This is the third of three runs, and the fixes came from looking at misses in the earlier ones (113 and 110 of 196), so part of the gain may be tuning or run-to-run variation. The championship views were written for the reported question.
+- Descriptions alone were not enough for titles: in a small trial they gave 0 of 4 right, and 4 of 4 with the view.
+- Still wrong: bird_formula_1's own questions did not move (3 of 12), toxicology lost one, california_schools is at 1 of 12. "Give only top 10 drivers with their championship" was right in two of five replays.
 
 ### Chart choice
 Run: 2026-12-09 · `python evals/run_chart_eval.py --label <name>`. `evals/charts.jsonl` has 30 questions across the three datasets, each with its intent and the charts that would be right for it (the author's judgement, listed per case in the results). Each question runs through the full stack.

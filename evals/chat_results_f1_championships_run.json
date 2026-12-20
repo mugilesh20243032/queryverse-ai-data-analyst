@@ -1,0 +1,446 @@
+{
+ "meta": {
+  "date": "2026-12-20 14:31 UTC",
+  "label": "f1_championships_run",
+  "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)"
+ },
+ "metrics": {
+  "turns": 12,
+  "conversations": 4,
+  "follow_up_detection": 100.0,
+  "follow_up_recall": 100.0,
+  "standalone_kept_standalone": 100.0,
+  "follow_up_answer_accuracy": 80.0,
+  "standalone_answer_accuracy": 100.0,
+  "not_in_data_honesty": null,
+  "turn_accuracy": 91.7,
+  "conversations_all_correct": 75.0,
+  "asked_on_clear_turns": 0.0,
+  "asked_on_ambiguous_turns": null,
+  "median_latency_s": 7.2
+ },
+ "rows": [
+  {
+   "conv": "W1",
+   "turn": 1,
+   "q": "until which year the data is available?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT MAX(year) AS latest_year FROM bird_formula_1.races LIMIT 500",
+   "rows_head": [
+    [
+     2017
+    ]
+   ],
+   "row_count": 1,
+   "summary": "The data is available until 2017.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 8.1,
+   "tokens": 3798
+  },
+  {
+   "conv": "W1",
+   "turn": 2,
+   "q": "alright so how many drivers won the championship so far?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "alright so how many drivers won the championship so far?",
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT COUNT(DISTINCT driver_id) FROM bird_formula_1.season_champions LIMIT 500",
+   "rows_head": [
+    [
+     33
+    ]
+   ],
+   "row_count": 1,
+   "summary": "So far, 33 drivers have won the championship.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 5.1,
+   "tokens": 4603
+  },
+  {
+   "conv": "W1",
+   "turn": 3,
+   "q": "list out their names then",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "List the names of all drivers who have won the championship.",
+   "context_turns": [
+    2
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT DISTINCT d.forename, d.surname FROM bird_formula_1.season_champions AS sc JOIN bird_formula_1.drivers AS d ON sc.driver_id = d.driver_id LIMIT 500",
+   "rows_head": [
+    [
+     "Alain",
+     "Prost"
+    ],
+    [
+     "Alan",
+     "Jones"
+    ],
+    [
+     "Alberto",
+     "Ascari"
+    ]
+   ],
+   "row_count": 33,
+   "summary": "Alain, Alan, Alberto, Ayrton, Damon, Denny, Emerson, Fernando \u2026 (33 rows).",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 7.7,
+   "tokens": 5253
+  },
+  {
+   "conv": "W1",
+   "turn": 4,
+   "q": "among these list give only top 10 drivers with their championship",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": false,
+   "understood": "List the names of the top 10 drivers who have won the championship.",
+   "context_turns": [
+    3
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH top_champions AS (SELECT sc.driver_id, d.forename, d.surname, COUNT(*) AS championships_won FROM bird_formula_1.season_champions AS sc JOIN bird_formula_1.drivers AS d ON sc.driver_id = d.driver_id GROUP BY sc.driver_id, d.forename, d.surname ORDER BY championships_won DESC LIMIT 10) SELECT COUNT(*) AS total_championships_won, forename, surname FROM top_champions GROUP BY forename, surname ORDER BY total_championships_won DESC LIMIT 500",
+   "rows_head": [
+    [
+     1,
+     "Alain",
+     "Prost"
+    ],
+    [
+     1,
+     "Ayrton",
+     "Senna"
+    ],
+    [
+     1,
+     "Jack",
+     "Brabham"
+    ]
+   ],
+   "row_count": 10,
+   "summary": "The top 10 drivers who have won the championship are Alain Prost, Ayrton Senna, Jack Brabham, Jackie Stewart, Juan Fangio, Lewis Hamilton, Michael Schumacher, Nelson Piquet, Niki Lauda, and Sebastian Vettel. Alain Prost has won the championship 10 times, which is the highest number among the top 10 drivers.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 10.2,
+   "tokens": 9727
+  },
+  {
+   "conv": "W1",
+   "turn": 5,
+   "q": "i meant along with the count of championship",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "List the names of the top 10 drivers who have won the championship along with the count of championships they have won.",
+   "context_turns": [
+    4
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT COUNT(*) AS total_championships_won, d.forename, d.surname FROM bird_formula_1.season_champions AS sc JOIN bird_formula_1.drivers AS d ON sc.driver_id = d.driver_id GROUP BY sc.driver_id, d.forename, d.surname ORDER BY total_championships_won DESC LIMIT 10",
+   "rows_head": [
+    [
+     7,
+     "Michael",
+     "Schumacher"
+    ],
+    [
+     5,
+     "Juan",
+     "Fangio"
+    ],
+    [
+     4,
+     "Sebastian",
+     "Vettel"
+    ]
+   ],
+   "row_count": 10,
+   "summary": "The top 10 drivers who have won the championship are Michael Schumacher, Juan Fangio, Sebastian Vettel, Alain Prost, Jack Brabham, Nelson Piquet, Ayrton Senna, Lewis Hamilton, Niki Lauda, and Jackie Stewart. Michael Schumacher has won the most championships with 7 wins, while Lewis Hamilton has won the least with 3 wins. The total number of championships won by these drivers is 38. Showing 10 of 33 (forename): the row limit cut the list.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 15.4,
+   "tokens": 15084
+  },
+  {
+   "conv": "W1",
+   "turn": 6,
+   "q": "hey you misunderstood my query i asked based on the championship win not based on grandprix win",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Which drivers have won the most championships?",
+   "context_turns": [
+    5
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH max_championships AS (SELECT MAX(total_championships_won) AS max_championships_won FROM (SELECT COUNT(*) AS total_championships_won, d.forename, d.surname FROM bird_formula_1.season_champions AS sc JOIN bird_formula_1.drivers AS d ON sc.driver_id = d.driver_id GROUP BY sc.driver_id, d.forename, d.surname) AS subquery) SELECT COUNT(*) AS total_championships_won, d.forename, d.surname FROM bird_formula_1.season_champions AS sc JOIN bird_formula_1.drivers AS d ON sc.driver_id = d.driver_id GROUP BY sc.driver_id, d.forename, d.surname HAVING COUNT(*) = (SELECT max_championships_won FROM max_championships) LIMIT 500",
+   "rows_head": [
+    [
+     7,
+     "Michael",
+     "Schumacher"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "total championships won: 7; forename: Michael; surname: Schumacher.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 13.1,
+   "tokens": 15926
+  },
+  {
+   "conv": "W2",
+   "turn": 1,
+   "q": "Who won the championship in 2010?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH season_champions_2010 AS (SELECT year, driver_id, forename, surname, points FROM bird_formula_1.season_champions WHERE year = 2010) SELECT forename, surname FROM season_champions_2010 ORDER BY points DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Sebastian",
+     "Vettel"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "forename: Sebastian; surname: Vettel.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 5.2,
+   "tokens": 3990
+  },
+  {
+   "conv": "W2",
+   "turn": 2,
+   "q": "and in 1976?",
+   "follow": true,
+   "treated_follow_up": true,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "Who won the championship in 1976?",
+   "context_turns": [
+    1
+   ],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "WITH season_champions_1976 AS (SELECT year, driver_id, forename, surname, points FROM bird_formula_1.season_champions WHERE year = 1976) SELECT forename, surname FROM season_champions_1976 ORDER BY points DESC LIMIT 1",
+   "rows_head": [
+    [
+     "James",
+     "Hunt"
+    ]
+   ],
+   "row_count": 1,
+   "summary": "forename: James; surname: Hunt.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 6.2,
+   "tokens": 4878
+  },
+  {
+   "conv": "W3",
+   "turn": 1,
+   "q": "Which constructor has won the most championships?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT name, COUNT(*) AS championships FROM bird_formula_1.season_constructor_champions GROUP BY name ORDER BY championships DESC LIMIT 1",
+   "rows_head": [
+    [
+     "Ferrari",
+     16
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Ferrari has won the most championships with 16.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 4.2,
+   "tokens": 3895
+  },
+  {
+   "conv": "W3",
+   "turn": 2,
+   "q": "How many titles did Lewis Hamilton win?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many titles did Lewis Hamilton win?",
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT COUNT(*) AS titles FROM bird_formula_1.season_champions WHERE driver_id = (SELECT driver_id FROM bird_formula_1.drivers WHERE forename = 'Lewis' AND surname = 'Hamilton') LIMIT 500",
+   "rows_head": [
+    [
+     3
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Lewis Hamilton won 3 titles in Formula 1.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 5.2,
+   "tokens": 4629
+  },
+  {
+   "conv": "W4",
+   "turn": 1,
+   "q": "Which driver has won the most races?",
+   "follow": null,
+   "treated_follow_up": false,
+   "follow_ok": null,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": null,
+   "context_turns": [],
+   "answer_type": "why",
+   "notice": "The data doesn't record why this happened. These are the measurable factors behind it, not proven causes.",
+   "sql": "WITH driver_wins AS (SELECT r.driver_id, COUNT(*) AS race_wins FROM bird_formula_1.results AS r JOIN bird_formula_1.drivers AS d ON r.driver_id = d.driver_id WHERE r.position = 1 GROUP BY r.driver_id ORDER BY race_wins DESC LIMIT 1) SELECT d.forename, d.surname, dw.race_wins FROM driver_wins AS dw JOIN bird_formula_1.drivers AS d ON dw.driver_id = d.driver_id LIMIT 500",
+   "rows_head": [
+    [
+     "Michael",
+     "Schumacher",
+     91
+    ]
+   ],
+   "row_count": 1,
+   "summary": "forename: Michael; surname: Schumacher; race wins: 91.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 7.2,
+   "tokens": 8001
+  },
+  {
+   "conv": "W4",
+   "turn": 2,
+   "q": "How many grand prix wins does Ayrton Senna have?",
+   "follow": false,
+   "treated_follow_up": false,
+   "follow_ok": true,
+   "expect": "answer",
+   "status": "completed",
+   "error_code": null,
+   "correct": true,
+   "understood": "How many grand prix wins does Ayrton Senna have?",
+   "context_turns": [],
+   "answer_type": "answer",
+   "notice": null,
+   "sql": "SELECT COUNT(*) AS grand_prix_wins FROM bird_formula_1.results WHERE driver_id = (SELECT driver_id FROM bird_formula_1.drivers WHERE forename = 'Ayrton' AND surname = 'Senna') AND position = 1 LIMIT 500",
+   "rows_head": [
+    [
+     41
+    ]
+   ],
+   "row_count": 1,
+   "summary": "Ayrton Senna has 41 grand prix wins.",
+   "error": null,
+   "asked": false,
+   "ambiguous": false,
+   "question_asked": null,
+   "picked": null,
+   "latency_s": 5.1,
+   "tokens": 4703
+  }
+ ]
+}

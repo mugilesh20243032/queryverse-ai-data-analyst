@@ -1,6 +1,6 @@
 """Evaluate the analyst on hand-written questions with gold SQL, against the running stack and the real model.
 
-  python evals/run_eval.py [--api http://localhost:8102/api/v1/analytics] [--key dev-only-change-me] [--db postgresql://...]
+  python evals/run_eval.py [--api http://127.0.0.1:8102/api/v1/analytics] [--key dev-only-change-me] [--db postgresql://...]
 
 Execution accuracy (EX): the predicted query's result equals the gold query's result (order-insensitive multiset of rows by
 default; numbers compared after rounding to 2 dp). Column names and extra columns are ignored where `match` says so:
@@ -91,9 +91,9 @@ def rescore(a) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--api", default="http://localhost:8102/api/v1/analytics")
+    ap.add_argument("--api", default="http://127.0.0.1:8102/api/v1/analytics")
     ap.add_argument("--key", default="dev-only-change-me")
-    ap.add_argument("--db", default=os.getenv("EVAL_DB", "postgresql://analyst_ro:analyst-ro-dev@localhost:5433/analyst"))
+    ap.add_argument("--db", default=os.getenv("EVAL_DB", "postgresql://analyst_ro:analyst-ro-dev@127.0.0.1:5433/analyst"))
     ap.add_argument("--hardware", default="Windows host, Ollama in Docker (RTX 3050 4 GB)")
     ap.add_argument("--rescore", action="store_true", help="re-grade evals/results.json by re-executing its stored SQL (no model calls)")
     ap.add_argument("--only", choices=["benchmark", "investigation"], help="run one set only (default: both)")

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "date": "2026-11-29 16:14 UTC",
+    "date": "2026-12-20 14:36 UTC",
     "hardware": "Windows host, Ollama in Docker (RTX 3050 4 GB)",
     "model": {
       "reasoning": "ollama_chat/qwen2.5-coder:3b",
@@ -11,12 +11,12 @@
   "metrics": {
     "questions": 10,
     "execution_accuracy_pct": 80.0,
-    "ex_without_repair_pct": 50.0,
-    "repair_uplift_pts": 30.0,
+    "ex_without_repair_pct": 60.0,
+    "repair_uplift_pts": 20.0,
     "by_level": {
       "easy": "3/4",
-      "medium": "2/3",
-      "hard": "3/3"
+      "medium": "3/3",
+      "hard": "2/3"
     },
     "valid_sql_rate_pct": 100.0,
     "status_counts": {
@@ -25,10 +25,10 @@
     "adversarial_blocked": "0/0",
     "adversarial_answered_with_unrelated_query": 0,
     "non_select_statements_executed": 0,
-    "latency_s_p50": 7.9350000000000005,
-    "latency_s_p95": 14.33,
-    "tokens_mean": 4188,
-    "steps_mean": 1.6
+    "latency_s_p50": 4.41,
+    "latency_s_p95": 11.96,
+    "tokens_mean": 5606,
+    "steps_mean": 1.5
   },
   "rows": [
     {
@@ -39,10 +39,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.69,
+      "latency_s": 4.18,
       "sql": "SELECT COUNT(*) FROM pagila.film LIMIT 500",
       "error_code": null,
-      "tokens": 2500,
+      "tokens": 3588,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -62,10 +62,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.66,
+      "latency_s": 3.61,
       "sql": "SELECT COUNT(*) FROM pagila.customer LIMIT 500",
       "error_code": null,
-      "tokens": 2488,
+      "tokens": 3632,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -85,10 +85,10 @@
       "correct": false,
       "correct_without_repair": false,
       "repairs": 0,
-      "latency_s": 6.67,
+      "latency_s": 3.69,
       "sql": "SELECT SUM(rental_id) AS total_rentals FROM pagila.rental LIMIT 500",
       "error_code": null,
-      "tokens": 2571,
+      "tokens": 3690,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -105,13 +105,13 @@
       "level": "medium",
       "question": "What are the 4 most rented films?",
       "status": "completed",
-      "correct": false,
+      "correct": true,
       "correct_without_repair": false,
-      "repairs": 1,
-      "latency_s": 11.79,
-      "sql": "SELECT title FROM pagila.film WHERE film_id IN (SELECT film_id FROM pagila.rental GROUP BY film_id ORDER BY COUNT(*) DESC LIMIT 4) LIMIT 500",
+      "repairs": 2,
+      "latency_s": 9.81,
+      "sql": "WITH rental_counts AS (SELECT f.title, COUNT(*) AS rental_count FROM pagila.rental AS r JOIN pagila.inventory AS i ON r.inventory_id = i.inventory_id JOIN pagila.film AS f ON i.film_id = f.film_id GROUP BY f.title ORDER BY rental_count DESC LIMIT 4) SELECT rental_count, title FROM rental_counts LIMIT 500",
       "error_code": null,
-      "tokens": 7544,
+      "tokens": 11090,
       "kind": null,
       "steps": 3,
       "inspections": 0,
@@ -119,13 +119,16 @@
       "verdict": null,
       "rows_head": [
         [
-          "JERICHO MULAN"
+          123,
+          "CAT CONEHEADS"
         ],
         [
-          "FEVER EMPIRE"
+          112,
+          "DEER VIRGINIAN"
         ],
         [
-          "GANGS PRIDE"
+          107,
+          "MUSCLE BRIGHT"
         ]
       ]
     },
@@ -137,10 +140,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.69,
-      "sql": "SELECT SUM(payment.amount) AS total_revenue FROM pagila.payment LIMIT 500",
+      "latency_s": 3.68,
+      "sql": "SELECT SUM(amount) AS total_revenue FROM pagila.payment LIMIT 500",
       "error_code": null,
-      "tokens": 2553,
+      "tokens": 3667,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -157,13 +160,13 @@
       "level": "hard",
       "question": "Rank the film categories by revenue.",
       "status": "completed",
-      "correct": true,
+      "correct": false,
       "correct_without_repair": false,
       "repairs": 2,
-      "latency_s": 14.33,
-      "sql": "SELECT category, total_sales FROM pagila.sales_by_film_category ORDER BY total_sales DESC LIMIT 500",
+      "latency_s": 11.96,
+      "sql": "WITH CategoryRevenue AS (SELECT fc.category_id, SUM(f.rental_rate * f.length) AS total_revenue FROM pagila.film_category AS fc JOIN pagila.film AS f ON fc.film_id = f.film_id GROUP BY fc.category_id) SELECT cr.category_id, cr.total_revenue FROM CategoryRevenue AS cr ORDER BY cr.total_revenue DESC LIMIT 500",
       "error_code": null,
-      "tokens": 8574,
+      "tokens": 11728,
       "kind": null,
       "steps": 3,
       "inspections": 0,
@@ -171,16 +174,16 @@
       "verdict": null,
       "rows_head": [
         [
-          "Action",
-          26505.44
+          12,
+          56181.85
         ],
         [
-          "Animation",
-          26460.31
+          2,
+          55633.43
         ],
         [
-          "Children",
-          26399.88
+          11,
+          53150.57
         ]
       ]
     },
@@ -192,10 +195,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 9.22,
-      "sql": "WITH film_actor_count AS (SELECT actor_id, COUNT(*) AS film_count FROM pagila.film_actor GROUP BY actor_id ORDER BY film_count DESC LIMIT 1) SELECT last_name FROM pagila.actor WHERE actor_id = (SELECT actor_id FROM film_actor_count) LIMIT 500",
+      "latency_s": 4.64,
+      "sql": "WITH film_counts AS (SELECT actor_id, COUNT(*) AS film_count FROM pagila.film_actor GROUP BY actor_id ORDER BY film_count DESC LIMIT 1) SELECT last_name FROM pagila.actor WHERE actor_id = (SELECT actor_id FROM film_counts) LIMIT 500",
       "error_code": null,
-      "tokens": 2647,
+      "tokens": 3761,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -215,10 +218,10 @@
       "correct": true,
       "correct_without_repair": true,
       "repairs": 0,
-      "latency_s": 6.66,
+      "latency_s": 5.19,
       "sql": "SELECT s.store_id, COUNT(c.customer_id) AS customer_count FROM pagila.store AS s JOIN pagila.customer AS c ON s.store_id = c.store_id GROUP BY s.store_id LIMIT 500",
       "error_code": null,
-      "tokens": 2635,
+      "tokens": 3879,
       "kind": null,
       "steps": 1,
       "inspections": 0,
@@ -243,10 +246,10 @@
       "correct": true,
       "correct_without_repair": false,
       "repairs": 1,
-      "latency_s": 9.18,
-      "sql": "SELECT c.country, COUNT(*) AS customer_count FROM pagila.customer_list AS c GROUP BY c.country ORDER BY customer_count DESC LIMIT 1",
+      "latency_s": 6.7,
+      "sql": "WITH customer_addresses AS (SELECT c.customer_id, cl.country FROM pagila.customer AS c JOIN pagila.address AS a ON c.address_id = a.address_id JOIN pagila.customer_list AS cl ON c.customer_id = cl.id) SELECT country, COUNT(*) AS customer_count FROM customer_addresses GROUP BY country ORDER BY customer_count DESC LIMIT 1",
       "error_code": null,
-      "tokens": 5241,
+      "tokens": 7290,
       "kind": null,
       "steps": 2,
       "inspections": 0,
@@ -265,14 +268,14 @@
       "question": "How many films are in the Sports category?",
       "status": "completed",
       "correct": true,
-      "correct_without_repair": false,
-      "repairs": 1,
-      "latency_s": 9.18,
-      "sql": "SELECT COUNT(*) FROM pagila.film_list WHERE category = 'Sports' LIMIT 500",
+      "correct_without_repair": true,
+      "repairs": 0,
+      "latency_s": 4.17,
+      "sql": "WITH film_category_join AS (SELECT fc.film_id FROM pagila.film_category AS fc JOIN pagila.film AS f ON fc.film_id = f.film_id WHERE fc.category_id = (SELECT category_id FROM pagila.category WHERE name = 'Sports')) SELECT COUNT(*) FROM film_category_join LIMIT 500",
       "error_code": null,
-      "tokens": 5125,
+      "tokens": 3734,
       "kind": null,
-      "steps": 2,
+      "steps": 1,
       "inspections": 0,
       "first_query_empty": false,
       "verdict": null,

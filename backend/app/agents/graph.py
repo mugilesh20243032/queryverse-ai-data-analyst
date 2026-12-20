@@ -12,7 +12,8 @@
                            the values; the agent must retry with what it found. Only a PROVEN absence ends the search
                            ("confirmed_absent", with the evidence).
     * warnings (cancellations in totals, guest customers...) -> one chance to fix or explicitly accept.
-- Budgets (steps, query attempts, wall time) bound the loop. Unsafe SQL is never retried: it stops as rejected_unsafe.
+- Budgets (steps, query attempts, wall time) bound the loop. Unsafe SQL never runs. A query that isn't one plain SELECT is
+  refused and may be rewritten once (the question itself was already checked); reading outside the dataset stops at once.
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ from ..services.charts import LABEL, choose_chart, normalise_type, profile, revi
 from ..services.charts import WHY as WHY_CHART
 from ..services.data_tools import DataTools, Observation, ToolError
 from ..services.insights import allowed_numbers, compute_insights, fmt, insights_text
-from ..services.intent import correction, follow_up_signal, full_request, self_contained, unresolved_reference, unsafe_request
+from ..services.intent import correction, creative_request, follow_up_signal, full_request, self_contained, unresolved_reference, unsafe_request
 from ..services.investigation import Check, Diagnoser, check_result
 from ..services.memory import answer_labels, asked_user, content_words, last_answered, memory_context, mentions_turn, repair_names
 from ..services.query_executor import QueryError, QueryExecutor
@@ -61,6 +62,8 @@ RANKING = re.compile(r"\b(most|least|top|bottom|fewest|highest|lowest|best|worst
 UNSAFE_RULES = {"not_read_only", "denied_function", "schema_not_allowed", "multiple_statements"}
 NODES = [("contextualize", "Read the conversation"), ("inspect_schema", "Inspect schema"), ("plan", "Think"),
          ("act", "Act on the database"), ("revisualize", "Redraw chart"), ("explain_results", "Explain results")]
+# the user asked a harmless question and the model wrote e.g. CREATE TABLE for an intermediate step: one rewrite is allowed
+REWRITABLE_RULES = {"not_read_only", "multiple_statements"}
 INSPECT_ACTIONS = {"find_value", "distinct_values", "column_profile", "describe_table", "sample_rows"}
 STRICT_WARNINGS = {"cancellations_included", "bad_join"}
 
@@ -337,18 +340,28 @@ def not_in_data_message(concept: str, catalog: Catalog, title: str) -> str:
     return msg
 
 
+NAMED = re.compile(r"^(name|title|description|surname|forename)$|_name$|_title$")
+
+
 def ids_only(question: str, columns: list[str], types: list[str], catalog: Catalog) -> list[str]:
-    """For "which X" questions: result id columns whose table also holds a name, when the result shows no name at all."""
-    if not re.search(r"\b(which|who|what)\b", question, re.I) or re.search(r"\b(id|ids|code|codes|number)\b", question, re.I):
+    """For "which X" and "per X" questions: result id columns whose table also holds a name, when the result shows no name at all."""
+    if not re.search(r"\b(which|who|what|each|every|per)\b", question, re.I) or re.search(r"\b(id|ids|code|codes|number)\b", question, re.I):
         return []
     ids = [c for c in columns if re.search(r"(^|_)(id|code|no)$", c.lower())]
     labels = [c for c, t in zip(columns, types, strict=False) if c not in ids and t not in ("int", "float", "numeric")]
     if not ids or labels:
         return []
-    named = re.compile(r"^(name|title|description)$|_name$|_title$")
     # the table that owns the id (a base table whose first column it is) must hold a name for it
-    return [c for c in ids if any(tbl.kind != "view" and tbl.columns and tbl.columns[0].name == c and any(named.search(x.name) for x in tbl.columns)
+    return [c for c in ids if any(tbl.kind != "view" and tbl.columns and tbl.columns[0].name == c and any(NAMED.search(x.name) for x in tbl.columns)
                                   for tbl in catalog.tables.values())]
+
+
+def name_hint(id_column: str, catalog: Catalog) -> str:
+    """Which columns hold the name: "the table that holds its name" made the model guess drivers.name (there is none)."""
+    owner = next(t for t in catalog.tables.values() if t.kind != "view" and t.columns and t.columns[0].name == id_column
+                 and any(NAMED.search(c.name) for c in t.columns))
+    cols = [c.name for c in owner.columns if NAMED.search(c.name)][:3]
+    return f"Join {owner.name} on {id_column} and also return {', '.join(f'{owner.name}.{c}' for c in cols)}."
 
 
 async def tie_info(sql_text: str, columns: list[str], rows: list[list[Any]], d: Deps) -> dict[str, Any] | None:
@@ -492,6 +505,7 @@ class AnalystState(TypedDict, total=False):
     notice: str | None           # shown above the answer (e.g. "the data doesn't record why")
     suggestions: list[str]       # questions the user can pick (vague questions, reasons the data doesn't hold)
     redo: str | None             # the user re-asked an earlier turn: what it answered, so this answer differs
+    correction_note: str | None  # the user's own words when they corrected an answer, for the agent
     rejected_sql: str | None     # the SQL of the answer the user just corrected ("i meant ..."): don't run it again
     answering: bool              # this message replies to a question the agent asked: go with it, never ask again
     meaning: dict[str, Any] | None   # the meaning check's last verdict on the candidate result
@@ -676,6 +690,10 @@ def build_graph(d: Deps) -> StateGraph:
         if refusal:   # refused before any model call: the agent would otherwise "comply" with an unrelated harmless query
             return {**base, "outcome": "rejected_unsafe", "error": refusal, "error_code": "unsafe_request",
                     "_summary": "Refused: not a read-only question", "_status": "failed"}
+        if creative_request(state["question"]):
+            msg = f"That isn't a question about this data. Ask something the {d.title or d.catalog.schema} dataset can answer."
+            return {**base, "outcome": "needs_clarification", "draft": {"clarification": msg}, "suggestions": list(d.examples[:3]),
+                    "_summary": "Not a data question"}
         if not ctx:
             return absent_concept(state, {**base, "_summary": "New question"})
         want = revisualize_request(state["question"])
@@ -703,6 +721,8 @@ def build_graph(d: Deps) -> StateGraph:
         signal = follow_up_signal(state["question"])
         if asked and not signal:
             signal = f"replies to the question the assistant asked in turn {asked['turn']}"
+        if corr is not None and not signal:
+            signal = "says the previous answer was wrong"
         res = await d.llm.complete_structured(prompts.follow_up_messages(state["question"], ctx, signal), FollowUp, name="contextualize",
                                               on_delta=streamer(state["analysis_id"], "thought", "context"))
         await _usage(state["analysis_id"], res)
@@ -729,6 +749,12 @@ def build_graph(d: Deps) -> StateGraph:
             if len(res.output.standalone_question.strip()) >= 3:
                 standalone = res.output.standalone_question.strip()
             focus, f = latest["turn"], res.output
+        picked = next((c for c in ctx if c["turn"] == focus), None)
+        if (is_follow and not signal and self_contained(state["question"]) and not unresolved_reference(state["question"])
+                and not mentions_turn(state["question"], picked)):
+            # seen live: "how many drivers won the championship so far?" was tied to "until which year is the data available?".
+            # A complete question that shares no word with that turn is a new question: nothing to ask the user
+            is_follow, standalone, focus = False, state["question"], None
         if is_follow:
             # the rewrite still says "them" / "it" without naming the earlier answer: code names it (seen live: "... list
             # out the top 5 famous songs from them?" while turn 1 had answered Iron Maiden)
@@ -761,7 +787,8 @@ def build_graph(d: Deps) -> StateGraph:
         return absent_concept(state, {**base, "standalone": standalone, "kind": "follow_up" if is_follow else "question",
                                       "context": ctx if is_follow else [], "focus": focus if is_follow else None, "_summary": summary,
                                       "answering": bool(asked),
-                                      "rejected_sql": focus_sql if is_follow and corr is not None else None})
+                                      "rejected_sql": focus_sql if is_follow and corr is not None else None,
+                                      "correction_note": prompts.correction_note(state["question"]) if is_follow and corr is not None else None})
 
     @node("revisualize")
     async def revisualize(state: AnalystState) -> dict:
@@ -791,8 +818,13 @@ def build_graph(d: Deps) -> StateGraph:
         n = len(state["steps"]) + 1
         msgs = prompts.agent_messages(state["standalone"], state["catalog_text"], d.catalog.schema, d.data_facts, state["steps"],
                                       state.get("context"), title=d.title, notes=d.notes, focus=state.get("focus"),
-                                      why=state.get("answer_type") == "why", redo=state.get("redo"))
+                                      why=state.get("answer_type") == "why",
+                                      redo="\n".join(x for x in (state.get("redo"), state.get("correction_note")) if x) or None)
+        # seen live: at temperature 0 the model resent the same rejected query up to 13 times; each repeat warms the next try
+        tried = [(s["action"], *(str(s["args"].get(k) or "") for k in ("sql", "table", "column", "value"))) for s in state["steps"]]
+        repeats = len(tried) - len(set(tried))
         res = await d.sql_llm.complete_structured(msgs, AgentStep, name="agent_step",
+                                                  temperature=min(0.9, 0.2 + 0.3 * repeats) if repeats else None,
                                                   on_delta=streamer(state["analysis_id"], "thought", "plan", n))
         await _usage(state["analysis_id"], res)
         p = res.output.model_dump()
@@ -836,6 +868,11 @@ def build_graph(d: Deps) -> StateGraph:
         if not v.ok:
             issue = v.issues[0]
             attempt.update(rule=issue.rule, error=issue.message)
+            if issue.rule in REWRITABLE_RULES and not any(x.get("rule") in REWRITABLE_RULES for x in attempts[:-1]):
+                # seen live: stuck on a broken query, the model wrote CREATE TABLE and the user was told THEIR request was blocked
+                step.update(observation=f"Not run: {issue.message} You can only read. Write one single SELECT; put intermediate "
+                                        "results in a WITH clause or a subquery.", status="blocked")
+                return upd
             if issue.rule in UNSAFE_RULES:
                 step.update(observation=f"Blocked by the security policy: {issue.message}", status="blocked")
                 upd.update(outcome="rejected_unsafe", error=None)
@@ -894,7 +931,7 @@ def build_graph(d: Deps) -> StateGraph:
             bare = ids_only(state["standalone"], r.columns, r.types, d.catalog)
             if bare:
                 checks.append(Check("ids_only", "warning", f"The result shows only {', '.join(bare)}, not what the question asks for by name.",
-                                    "Join the table that holds its name, title or description and return that as well."))
+                                    name_hint(bare[0], d.catalog)))
             for b in bad_joins(v.sql or sql_text, d.catalog):
                 checks.append(Check("bad_join", "warning", b.message(), b.hint()))
             tie = await tie_info(v.sql or sql_text, r.columns, r.rows, d)
